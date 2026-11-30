@@ -1,0 +1,204 @@
+"""Exercise native results, prompt transitions, previews, and client isolation."""
+
+import fcntl
+import json
+import os
+from pathlib import Path
+import pty
+import struct
+import subprocess
+import sys
+import tempfile
+import termios
+import threading
+import time
+import uuid
+
+from support import quote, wait_for
+
+
+def run(kak, kakrc):
+    with tempfile.TemporaryDirectory(prefix='native-picker-test-') as directory:
+        root = Path(directory).resolve()
+        config = root / 'config/kak'
+        config.mkdir(parents=True)
+        (config / 'kakrc').symlink_to(kakrc)
+        project = root / 'project'
+        project.mkdir()
+        nested = project / 'sub'
+        nested.mkdir()
+        subprocess.run(['git', 'init', '-q', str(project)], check=True)
+        (project / '.gitignore').write_text('ignored-marker\n')
+        (project / 'ignored-marker').touch()
+        (project / '.hidden-marker').touch()
+        source = nested / 'origin.txt'
+        source.write_text('original\nsecond\nthird\n')
+        files = [project / "picked_'one.txt", project / 'picked_β\n two.txt']
+        for path in files:
+            path.write_text('PREVIEW_MARKER\n')
+        session = 'native-picker-' + uuid.uuid4().hex[:10]
+        env = dict(os.environ, XDG_CONFIG_HOME=str(config.parent), TERM='xterm-256color')
+        ready, result, error = (root / name for name in ('ready', 'result', 'error'))
+        master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 35, 150, 0, 0))
+        def terminal_session():
+            os.setsid()
+            fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+
+        process = subprocess.Popen([kak, '-s', session, '-e',
+                                    f'rename-client picker; edit {quote(source)}; select 2.1,2.3 1.1,1.3; echo -to-file {quote(ready)} ready'],
+                                   cwd=nested, env=env, stdin=slave, stdout=slave, stderr=slave, preexec_fn=terminal_session)
+        output = bytearray()
+
+        def drain():
+            try:
+                while chunk := os.read(master, 65536):
+                    output.extend(chunk)
+            except OSError:
+                pass
+
+        threading.Thread(target=drain, daemon=True).start()
+
+        def send(commands, client='picker'):
+            subprocess.run([kak, '-p', session], input=f'evaluate-commands -client {quote(client)} %{{ try %{{ {commands} }} catch %{{ echo -to-file {quote(error)} %val{{error}} }} }}\n', text=True, check=True)
+
+        def get(value, client='picker'):
+            result.unlink(missing_ok=True)
+            send(f'echo -to-file {quote(result)} -- {value}', client)
+            wait_for(result.exists)
+            return result.read_text().rstrip('\n')
+
+        def keys(value):
+            os.write(master, value)
+
+        def filtered(query, count):
+            keys(query)
+            wait_for(lambda: get('%opt{native_picker_status}').startswith(f'{count} / {count}'))
+
+        other = None
+        try:
+            wait_for(ready.exists)
+            keys(b' f')
+            send('nop')
+            assert get('%val{buffile}') == str(source), 'Space f must remain unbound'
+            send('native-picker-files')
+            wait_for(lambda: get('%opt{native_picker_status}').startswith('5 / 5'))
+            send('execute-keys .hidden-marker')
+            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
+            send('execute-keys <esc>; native-picker-cancel')
+            wait_for(lambda: get('%val{buffile}') == str(source))
+            send('native-picker-files ' + quote(nested))
+            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
+            send('execute-keys <esc>; native-picker-cancel')
+            wait_for(lambda: get('%val{buffile}') == str(source))
+            print('PASS: explicit command, Git root, ignore rules, hidden files and directory override')
+            empty = root / 'empty'
+            empty.mkdir()
+            send('native-picker-files ' + quote(empty))
+            wait_for(lambda: get('%opt{native_picker_status}').startswith('0 / 0'))
+            send('execute-keys <esc>; native-picker-cancel')
+            wait_for(lambda: get('%val{buffile}') == str(source))
+            original = get('%val{selections_desc} %val{selection_desc}')
+            other = subprocess.Popen([kak, '-c', session, '-ui', 'dummy', '-e', f'rename-client observer; edit {quote(source)}'],
+                                     env=env, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            keys(b':native-picker-files\r')
+            wait_for(lambda: get('%val{bufname}').startswith('*native-picker-'))
+            filtered(b'picked_', 2)
+            assert b'PREVIEW_MARKER' not in output
+            send('native-picker-toggle-preview')
+            wait_for(lambda: b'PREVIEW_MARKER' in output)
+            assert get('%val{buffile}', 'observer') == str(source)
+            owner_buffer = get('%val{bufname}')
+            send('native-picker-files', 'observer')
+            wait_for(lambda: get('%val{bufname}', 'observer').startswith('*native-picker-'))
+            assert get('%val{bufname}', 'observer') != owner_buffer
+            send('execute-keys origin', 'observer')
+            wait_for(lambda: get('%opt{native_picker_status}', 'observer').startswith('1 / 1'))
+            assert get('%opt{native_picker_query}') == 'picked_'
+            send('execute-keys <esc>; native-picker-cancel', 'observer')
+            wait_for(lambda: get('%val{buffile}', 'observer') == str(source))
+            before = get('%val{cursor_line}')
+            keys(b'\x0e')
+            wait_for(lambda: get('%val{cursor_line}') != before)
+            keys(b'\x10')
+            wait_for(lambda: get('%val{cursor_line}') == before)
+            keys(b'\x1b')
+            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            revision = get('%opt{native_picker_revision}')
+            time.sleep(0.2)
+            assert get('%opt{native_picker_revision}') == revision
+            keys(b'i')
+            wait_for(lambda: get('%opt{native_picker_filtering}') == 'true')
+            assert get('%opt{native_picker_query}') == 'picked_'
+            keys(b'\x1b')
+            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            keys(b'\x1b')
+            wait_for(lambda: get('%val{buffile}') == str(source))
+            assert get('%val{selections_desc} %val{selection_desc}') == original
+            print('PASS: fuzzy default, Ctrl+n/p, Escape freezes, i resumes, cancel restores selections')
+
+            keys(b':native-picker-files\r')
+            wait_for(lambda: get('%val{bufname}').startswith('*native-picker-'))
+            filtered(b'picked_', 2)
+            keys(b'\x1b')
+            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            send('select 2.1,2.1 1.1,1.1')
+            send('evaluate-commands -draft %{ execute-keys x; set-option buffer native_picker_query %val{selection} }')
+            main = json.loads('"' + get('%opt{native_picker_query}') + '"')
+            keys(b'\r')
+            wait_for(lambda: all(path.name in get('%val{buflist}') for path in files))
+            assert get('%val{buffile}') == str(project / main), main
+            assert get('%val{buffile}', 'observer') == str(source)
+            print('PASS: multiple native selections, main entry visible, unusual filenames, client isolation')
+
+            bad = os.fsencode(project) + b"/invalid-\xff.txt"
+            with open(bad, 'wb') as stream:
+                stream.write(b'fixture')
+            keys(b':native-picker-files\r')
+            wait_for(lambda: 'filename is not valid UTF-8' in get('%opt{native_picker_status}'))
+            wait_for(lambda: b'File picker failed' in output)
+            assert r'\xff' in get('%opt{native_picker_status}')
+            assert get('%opt{native_picker_rows}') == '0'
+            keys(b'picked_')
+            wait_for(lambda: get('%opt{native_picker_query}') == 'picked_')
+            assert 'File listing failed' in get('%opt{native_picker_status}')
+            keys(b'\x1b')
+            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            assert 'File listing failed' in get('%opt{native_picker_status}')
+            keys(b'\x1b')
+            wait_for(lambda: not get('%val{bufname}').startswith('*native-picker-'))
+            os.unlink(bad)
+            print('PASS: invalid UTF-8 fails the entire listing visibly and stays failed while filtering')
+
+            keys(b':native-picker-files\r')
+            wait_for(lambda: get('%val{bufname}').startswith('*native-picker-'))
+            socket_path = Path(get('%opt{native_picker_socket}'))
+            send('execute-keys <esc>; quit!')
+            wait_for(lambda: not socket_path.exists())
+            assert '*native-picker-' not in get('%val{buflist}', 'observer')
+            print('PASS: independent simultaneous pickers and disconnect cleanup')
+            assert not error.exists(), error.read_text()
+        finally:
+            if sys.exc_info()[0]:
+                print(bytes(output)[-5000:], file=sys.stderr)
+                if error.exists():
+                    print(error.read_text(), file=sys.stderr)
+                debug = root / 'debug'
+                send(f'buffer *debug*; write! {quote(debug)}')
+                time.sleep(0.1)
+                if debug.exists():
+                    print(debug.read_text()[-5000:], file=sys.stderr)
+            subprocess.run([kak, '-p', session], input='kill!\n', text=True)
+            for child in (other, process):
+                if child:
+                    try:
+                        child.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        child.kill()
+                        child.wait()
+            os.close(master)
+            os.close(slave)
+
+
+if __name__ == '__main__':
+    run(sys.argv[1], Path(sys.argv[2]))

@@ -1,0 +1,116 @@
+declare-option -hidden str native_picker_libexec %sh{ printf '%s/libexec' "$(dirname "$kak_source")" }
+declare-option -docstring 'Preview side: right or left' str native_picker_preview_side right
+declare-option -hidden range-specs native_picker_preview_right
+declare-option -hidden line-specs native_picker_preview
+declare-option -hidden int native_picker_rows 0
+declare-option -docstring 'Preview column width as a percentage of the window (10–70)' int native_picker_preview_width 45
+declare-option -hidden str native_picker_socket
+declare-option -hidden str native_picker_owner
+declare-option -hidden str native_picker_query
+declare-option -hidden str native_picker_revision
+declare-option -hidden str native_picker_preview_command nop
+declare-option -hidden str native_picker_target
+declare-option -hidden str native_picker_title
+declare-option -hidden str native_picker_status
+declare-option -hidden int native_picker_epoch 0
+declare-option -hidden bool native_picker_filtering false
+declare-option -hidden range-specs native_picker_matches
+declare-option -docstring 'Maximum number of native picker results displayed' int native_picker_limit 1000
+set-face global NativePickerMatch +b@Information
+
+define-command -params 0..1 -docstring 'Pick files from a directory (default: Git root or current directory)' native-picker-files %{
+  evaluate-commands %sh{
+    "$kak_opt_native_picker_libexec/picker" start "$1" "$kak_session" "$kak_client" "$kak_bufname" "$kak_selections_desc" "$kak_selection_desc" "$kak_opt_native_picker_limit" ||
+      printf "%s\n" "fail 'Unable to start the file picker. Check the installation and Python interpreter.'"
+  }
+}
+define-command -hidden -params 1 native-picker-event %{
+  evaluate-commands %sh{
+    "$kak_opt_native_picker_libexec/picker" event "$kak_opt_native_picker_socket" "$kak_client" "$1" "$kak_opt_native_picker_epoch" "$kak_opt_native_picker_query" "$kak_opt_native_picker_revision" "$kak_selections_desc" "$kak_cursor_line" "$kak_window_range" "$kak_window_height" "$kak_window_width" "$kak_opt_native_picker_preview_width" "$kak_opt_native_picker_preview_side"
+  }
+}
+define-command -hidden -params 1 native-picker-query %{
+  set-option buffer native_picker_query %arg{1}
+  set-option -add buffer native_picker_epoch 1
+  native-picker-event query
+}
+define-command -hidden native-picker-freeze %{
+  set-option buffer native_picker_filtering false
+  set-option -add buffer native_picker_epoch 1
+  unmap buffer prompt <c-n>
+  unmap buffer prompt <c-p>
+  unmap buffer prompt <down>
+  unmap buffer prompt <up>
+  native-picker-event freeze
+}
+define-command -hidden -params 1 native-picker-step %{
+  evaluate-commands -draft %{
+    execute-keys %arg{1}
+    set-option buffer native_picker_target %sh{
+      row=$kak_cursor_line
+      rows=$kak_opt_native_picker_rows
+      [ "$rows" -gt 0 ] || rows=1
+      [ "$row" -le "$rows" ] || row=$rows
+      printf '%s.1,%s.1' "$row" "$row"
+    }
+  }
+  select %opt{native_picker_target}
+  native-picker-refresh-preview
+}
+define-command -hidden native-picker-filter %{
+  set-option buffer native_picker_filtering true
+  map buffer prompt <c-n> '<a-semicolon>:native-picker-step ,j<ret>'
+  map buffer prompt <down> '<a-semicolon>:native-picker-step ,j<ret>'
+  map buffer prompt <c-p> '<a-semicolon>:native-picker-step ,k<ret>'
+  map buffer prompt <up> '<a-semicolon>:native-picker-step ,k<ret>'
+  native-picker-query %opt{native_picker_query}
+  prompt -init %opt{native_picker_query} \
+    -on-change %{ native-picker-query %val{text} } \
+    -on-abort %{ native-picker-freeze } \
+    %opt{native_picker_title} %{
+      native-picker-freeze
+      native-picker-event accept
+    }
+}
+define-command -hidden native-picker-accept %{
+  native-picker-event accept
+}
+define-command -hidden native-picker-cancel %{
+  set-option buffer native_picker_filtering false
+  set-option -add buffer native_picker_epoch 1
+  native-picker-event cancel
+}
+define-command -hidden native-picker-toggle-preview %{
+  native-picker-event toggle-preview
+}
+define-command -hidden native-picker-refresh-preview %{
+  evaluate-commands %opt{native_picker_preview_command}
+}
+
+define-command -hidden -params 1 native-picker-pad-preview %{
+  evaluate-commands -draft -no-hooks %{
+    set-option buffer readonly false
+    evaluate-commands %sh{
+      missing=$(($1 - kak_buf_line_count))
+      if [ "$missing" -gt 0 ]; then
+        printf "execute-keys 'ge%so<esc>'\n" "$missing"
+      fi
+    }
+    set-option buffer readonly true
+  }
+}
+define-command -hidden native-picker-clear-preview %{
+  set-option buffer native_picker_preview %val{timestamp}
+  set-option buffer native_picker_preview_right %val{timestamp}
+  evaluate-commands -draft -no-hooks %{
+    set-option buffer readonly false
+    evaluate-commands %sh{
+      rows=$kak_opt_native_picker_rows
+      [ "$rows" -gt 0 ] || rows=1
+      if [ "$kak_buf_line_count" -gt "$rows" ]; then
+        printf 'select %s.1,%s.1\nexecute-keys d\n' "$((rows + 1))" "$kak_buf_line_count"
+      fi
+    }
+    set-option buffer readonly true
+  }
+}

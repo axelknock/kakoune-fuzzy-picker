@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+action=$1
+shift
+case "$action" in
+    start) exec python3 -B "${0%/*}/main.py" "$@" ;;
+    event) exec python3 -B "${0%/*}/events.py" "$@" ;;
+    *) exit 2 ;;
+esac

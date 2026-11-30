@@ -1,0 +1,221 @@
+"""Verify the reserved preview column, live updates, and native selections."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import uuid
+
+from support import quote, wait_for
+
+
+def run(kak, kakrc):
+    with tempfile.TemporaryDirectory(prefix='picker-preview-') as directory:
+        root = Path(directory).resolve()
+        (root / 'kak').mkdir()
+        (root / 'kak/kakrc').symlink_to(kakrc)
+        source = root / 'first.txt'
+        source.write_text('FIRST_PREVIEW\n' + '界 {literal} | \\ text\n' * 20)
+        (root / 'second.txt').write_text('SECOND_PREVIEW\n')
+        session = 'preview-' + uuid.uuid4().hex[:10]
+        env = dict(os.environ, XDG_CONFIG_HOME=str(root))
+        events = []
+        ready, result = root / 'ready', root / 'result'
+        process = subprocess.Popen([kak, '-ui', 'json', '-s', session, '-e',
+                                    f'rename-client picker; edit {quote(source)}; echo -to-file {quote(ready)} ready'],
+                                   cwd=root, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, text=True)
+
+        def read():
+            for line in process.stdout:
+                try:
+                    events.append(json.loads(line))
+                except json.JSONDecodeError:
+                    print('EDITOR:', line.rstrip())
+
+        threading.Thread(target=read, daemon=True).start()
+
+        def send(command):
+            subprocess.run([kak, '-p', session], input=f'evaluate-commands -client picker {quote(command)}\n',
+                           text=True, check=True, timeout=5)
+
+        def get(value):
+            result.unlink(missing_ok=True)
+            send(f'echo -to-file {quote(result)} -- {value}')
+            wait_for(result.exists)
+            return result.read_text().strip()
+
+        def visible():
+            draws = [event for event in events if event['method'] == 'draw']
+            return json.dumps(draws[-1], ensure_ascii=False) if draws else ''
+
+        def resize(height, width):
+            process.stdin.write(json.dumps(dict(jsonrpc='2.0', method='resize', params=[height, width])) + '\n')
+            process.stdin.flush()
+
+        def open_picker(query):
+            send('native-picker-files')
+            send('execute-keys ' + quote(query))
+
+        def toggle():
+            send('execute-keys -with-maps -with-hooks p')
+
+        def move(keys):
+            send('execute-keys -with-maps -with-hooks ' + quote(keys))
+
+        try:
+            wait_for(ready.exists)
+            resize(30, 120)
+            wait_for(lambda: get('%val{window_width}') == '120')
+            open_picker('.txt')
+            wait_for(lambda: get('%opt{native_picker_status}').startswith('2 / 2'))
+            assert 'PREVIEW' not in visible()
+            move('<esc>')
+            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            toggle()
+            wait_for(lambda: 'PREVIEW' in visible())
+            draw = [event for event in events if event['method'] == 'draw'][-1]
+            header = ''.join(atom['contents'] for atom in draw['params'][0][0])
+            assert header.index('Preview') > header.index('.txt'), header
+            def preview_position():
+                draw = [event for event in events if event['method'] == 'draw'][-1]
+                header = ''.join(atom['contents'] for atom in draw['params'][0][0])
+                if 'Preview' not in header or '.txt' not in header:
+                    return None
+                return 'right' if header.index('Preview') > header.index('.txt') else 'left'
+            send('set-option buffer native_picker_preview_side left')
+            move('<c-l>')
+            wait_for(lambda: preview_position() == 'left')
+            send('set-option buffer native_picker_preview_side right')
+            move('<c-l>')
+            wait_for(lambda: preview_position() == 'right')
+            first = 'FIRST_PREVIEW' if 'FIRST_PREVIEW' in visible() else 'SECOND_PREVIEW'
+            second = 'SECOND_PREVIEW' if first == 'FIRST_PREVIEW' else 'FIRST_PREVIEW'
+            move('j')
+            wait_for(lambda: second in visible())
+            send('select 1.1,1.1 2.1,2.1')
+            move('<c-l>')
+            wait_for(lambda: first in visible() and 'main of 2' in visible())
+            assert get('%val{selection_count}') == '2'
+            assert any('{literal} |' in json.dumps(event) for event in events)
+            assert not any('too many elements' in json.dumps(event) for event in events)
+            move(')')
+            wait_for(lambda: second in visible() and 'main of 2' in visible())
+            assert get('%val{selection_count}') == '2'
+            # Preview content is a gutter, never part of selected buffer text.
+            body = root / 'body'
+            send(f'evaluate-commands -draft %{{ execute-keys %{{%}}; echo -to-file {quote(body)} %val{{selection}} }}')
+            wait_for(body.exists)
+            assert 'PREVIEW' not in body.read_text()
+            assert 'first.txt' in body.read_text() and 'second.txt' in body.read_text()
+            assert not any(event['method'] == 'info_show' and 'PREVIEW' in json.dumps(event) for event in events)
+            resize(15, 20)
+            wait_for(lambda: get('%val{window_width}') == '20')
+            wait_for(lambda: 'PREVIEW' not in visible())
+            selections = get('%val{selections_desc} %val{selection_desc}')
+            resize(15, 60)
+            wait_for(lambda: get('%val{window_width}') == '60')
+            wait_for(lambda: second in visible())
+            toggle()
+            wait_for(lambda: 'PREVIEW' not in visible())
+            assert get('%val{buf_line_count}') == '2'
+            assert get('%val{selections_desc} %val{selection_desc}') == selections
+            move(',k')
+            time.sleep(0.2)
+            assert 'PREVIEW' not in visible(), 'Disabled preview reopened'
+            toggle()
+            wait_for(lambda: 'PREVIEW' in visible())
+            revision = get('%opt{native_picker_revision}')
+            move('i')
+            wait_for(lambda: get('%opt{native_picker_filtering}') == 'true')
+            wait_for(lambda: get('%opt{native_picker_revision}') != revision)
+            send('execute-keys -with-maps <c-n><c-n><c-n>')
+            wait_for(lambda: get('%val{cursor_line}') == '2')
+            assert get('%val{cursor_line}') == '2', 'Prompt navigation reached preview padding'
+            send('execute-keys <c-u>first')
+            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
+            wait_for(lambda: 'FIRST_PREVIEW' in visible())
+            move('<esc>')
+            send(f'buffer {quote(source)}')
+            wait_for(lambda: get('%val{buffile}') == str(source))
+            assert 'Preview' not in visible()
+            for action in ('accept', 'cancel'):
+                open_picker('.txt')
+                wait_for(lambda: get('%opt{native_picker_status}').startswith('2 / 2'))
+                move('<esc>')
+                wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+                toggle()
+                wait_for(lambda: 'PREVIEW' in visible())
+                send('native-picker-' + action)
+                wait_for(lambda: not get('%val{bufname}').startswith('*native-picker-'))
+                assert 'Preview' not in visible()
+            long_file = root / ('long-' + '界' * 60 + '.txt')
+            long_file.write_text('LONG_PREVIEW\n')
+            resize(15, 100)
+            wait_for(lambda: get('%val{window_width}') == '100')
+            open_picker('long-')
+            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
+            move('<esc>')
+            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            toggle()
+            wait_for(lambda: 'LONG_PREVIEW' in visible())
+            send(f'select 1.1,1.{len(long_file.name.encode())}')
+            move('<c-l>')
+            assert get('%val{selection}') == long_file.name
+            draw = [event for event in events if event['method'] == 'draw'][-1]
+            assert 40 <= draw['params'][1]['column'] < 60, draw
+            assert '…' in visible()
+            send(f'select 1.{len(long_file.name.encode()) + 1},1.{len(long_file.name.encode()) + 1}')
+            move('<c-l>')
+            get('%val{selection_desc}')
+            draw = [event for event in events if event['method'] == 'draw'][-1]
+            assert draw['params'][1]['column'] < 60, draw
+            send('native-picker-accept')
+            wait_for(lambda: get('%val{buffile}') == str(long_file))
+            for number in range(40):
+                (root / f'scroll-{number:02}.txt').write_text('SCROLL_PREVIEW\n')
+            resize(15, 100)
+            open_picker('scroll-')
+            wait_for(lambda: get('%opt{native_picker_status}').startswith('40 / 40'))
+            move('<esc>')
+            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            toggle()
+            wait_for(lambda: 'SCROLL_PREVIEW' in visible())
+            move('ge')
+            wait_for(lambda: int(get('%val{window_range}').split()[0]) > 1)
+            wait_for(lambda: 'SCROLL_PREVIEW' in visible())
+            # Scrolling keeps the preview heading at the top of the reserved area.
+            def heading():
+                draw = [event for event in events if event['method'] == 'draw'][-1]
+                return ''.join(atom['contents'] for atom in draw['params'][0][0])
+            wait_for(lambda: 'Preview' in heading())
+            send('native-picker-cancel')
+            wait_for(lambda: not get('%val{bufname}').startswith('*native-picker-'))
+            send(f'buffer {quote(source)}; execute-keys iUNSAVED_MARKER<esc>')
+            open_picker('first.txt')
+            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
+            move('<esc>')
+            toggle()
+            wait_for(lambda: 'UNSAVED_MARKER' in visible())
+            assert 'UNSAVED_MARKER' not in source.read_text()
+            send('native-picker-cancel')
+            wait_for(lambda: get('%val{buffile}') == str(source))
+            print('PASS: live main-selection preview, separate display column, multiple selections, resizing, filtering, and closing')
+        except Exception:
+            if process.poll() is not None:
+                print('STDERR', process.stderr.read())
+                raise
+            print('CURRENT', get('%val{window_width} %val{window_range} %opt{native_picker_preview_command} %opt{native_picker_preview}'))
+            print('DRAW', visible())
+            raise
+        finally:
+            subprocess.run([kak, '-p', session], input='kill!\n', text=True, timeout=5)
+            process.wait(timeout=5)
+
+
+if __name__ == '__main__':
+    run(sys.argv[1], Path(sys.argv[2]))

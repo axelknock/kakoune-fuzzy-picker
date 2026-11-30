@@ -1,0 +1,26 @@
+PREFIX ?= /usr/local
+PLUGIN_DIR = $(DESTDIR)$(PREFIX)/share/kak/autoload/plugins/native-picker
+MATCHER ?= matcher/target/release/nucleo-helper-util
+CARGO ?= cargo
+PYTHON ?= python3
+KAK ?= kak
+
+.PHONY: all install test
+all: $(MATCHER)
+
+matcher/target/release/nucleo-helper-util: matcher/Cargo.toml matcher/Cargo.lock matcher/src/main.rs
+	$(CARGO) build --locked --release --manifest-path matcher/Cargo.toml --target-dir matcher/target
+
+install: $(MATCHER)
+	install -d "$(PLUGIN_DIR)/libexec" "$(DESTDIR)$(PREFIX)/share/doc/kakoune-native-picker"
+	install -m 644 rc/native-picker.kak "$(PLUGIN_DIR)/"
+	install -m 644 libexec/*.py "$(PLUGIN_DIR)/libexec/"
+	install -m 755 libexec/picker "$(MATCHER)" "$(PLUGIN_DIR)/libexec/"
+	install -m 644 README.md LICENSE THIRD-PARTY.md "$(DESTDIR)$(PREFIX)/share/doc/kakoune-native-picker/"
+	cp -R licenses "$(DESTDIR)$(PREFIX)/share/doc/kakoune-native-picker/"
+
+test: all
+	$(CARGO) test --locked --manifest-path matcher/Cargo.toml --target-dir matcher/target
+	@set -eu; stage=$$(mktemp -d); trap 'rm -rf "$$stage"' EXIT; \
+	  $(MAKE) --no-print-directory install PREFIX="$$stage/prefix"; \
+	  $(PYTHON) -B tests/run.py "$(KAK)" "$$stage/prefix/share/kak/autoload/plugins/native-picker/native-picker.kak"
