@@ -23,6 +23,7 @@ NUCLEO = Path(__file__).with_name('nucleo-helper-util')
 PREVIEW_COMMAND = 'native-picker-event preview'
 # A dedicated themed face and heavier glyph keep the boundary visible on blank rows.
 PREVIEW_DIVIDER = '┃'
+BOTTOM_DIVIDER = '━'
 BOTTOM_NAV = 'hook -group native-picker-bottom buffer NormalKey [jk] %{ native-picker-skip-preview %val{hook_param} }'
 
 SELECTION = re.compile(r'(\d+)\.(\d+),(\d+)\.(\d+)')
@@ -386,13 +387,13 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
         if self.preview_target == key:
             return
         self.preview_target = key
-        content = self.preview_lines(snapshot, event, active, lower)
-        flags = []
-        for offset in range(lower):
+        content = self.preview_lines(snapshot, event, active, lower - 1)
+        panel_start = top + upper
+        flags = [quote(display_spec(f'{panel_start}.1+0', '{StatusLine}' + BOTTOM_DIVIDER * (width - 1)))]
+        for offset in range(lower - 1):
             value = content[offset] if offset < len(content) else ''
-            face = 'Information' if offset < 2 else 'Default'
             markup = literal_markup(fit_column(value, width - 1))
-            flags.append(quote(display_spec(f'{top + upper + offset}.1+0', f'{{+F@{face}}}{markup}')))
+            flags.append(quote(display_spec(f'{panel_start + offset + 1}.1+0', '{Default}' + markup)))
         commands = self.resize_preview_region(snapshot, event, after, size, top)
         commands += ('set-option buffer native_picker_preview %val{timestamp}\n'
                      'set-option buffer native_picker_preview_right %val{timestamp} '
@@ -442,13 +443,12 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
             value = content[offset] if offset < len(content) else ''
             text = fit_column(value, column - 3)
             markup = literal_markup(text)
-            face = 'Information' if offset < 2 else 'Default'
             row = top + offset
             if side == 'left':
-                flags.append(display_spec(str(row), f'{{{face}}}{markup} {{StatusLine}}{PREVIEW_DIVIDER}{{Default}} '))
+                flags.append(display_spec(str(row), f'{{Default}}{markup} {{StatusLine}}{PREVIEW_DIVIDER}{{Default}} '))
             else:
                 candidate = rows[row - 1]['text'] if row <= len(rows) else ''
-                flags.extend(right_preview(row, candidate, width - column, f'{{{face}}}{markup}'))
+                flags.extend(right_preview(row, candidate, width - column, '{Default}' + markup))
         option = 'native_picker_preview' if side == 'left' else 'native_picker_preview_right'
         commands = (f'native-picker-pad-preview {top + height - 1}\n'
                     'set-option buffer native_picker_preview %val{timestamp}\n'

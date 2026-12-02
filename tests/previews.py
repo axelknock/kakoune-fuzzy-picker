@@ -91,6 +91,14 @@ def run(kak, kakrc):
                 assert len(draw['params'][0]) >= height, draw
 
             assert_divider(30)
+
+            def assert_plain_title():
+                draw = [event for event in events if event['method'] == 'draw'][-1]
+                title = [a for row in draw['params'][0] for a in row if 'Preview' in a['contents']]
+                assert len(title) == 1 and title[0]['face']['fg'] == 'default', title
+
+            assert_plain_title()
+
             def preview_position():
                 draw = [event for event in events if event['method'] == 'draw'][-1]
                 header = ''.join(atom['contents'] for atom in draw['params'][0][0])
@@ -101,6 +109,7 @@ def run(kak, kakrc):
             move('<c-l>')
             wait_for(lambda: preview_position() == 'left')
             assert_divider(30)
+            assert_plain_title()
             send('set-option buffer native_picker_preview_side right')
             move('<c-l>')
             wait_for(lambda: preview_position() == 'right')
@@ -263,14 +272,23 @@ def run(kak, kakrc):
                         return index
                 return -1
 
-            wait_for(lambda: bottom_row() == 7)
-            assert '┃' not in visible()
+            def assert_bottom_divider(index, width):
+                draw = [event for event in events if event['method'] == 'draw'][-1]
+                divider = [atom for atom in draw['params'][0][index] if '━' in atom['contents']]
+                assert len(divider) == 1 and '123456' in json.dumps(divider[0]), divider
+                assert divider[0]['contents'].count('━') == width - 1, divider
+                assert '┃' not in visible()
+                assert_plain_title()
+
+            wait_for(lambda: bottom_row() == 8)
+            assert_bottom_divider(7, 100)
             move('7j')
             wait_for(lambda: int(get('%val{window_range}').split()[0]) > 0)
-            wait_for(lambda: bottom_row() == 7)
-            resize(18, 100)
-            wait_for(lambda: get('%val{window_height}') == '18')
-            wait_for(lambda: bottom_row() == 9)
+            wait_for(lambda: bottom_row() == 8)
+            resize(18, 110)
+            wait_for(lambda: get('%val{window_height} %val{window_width}') == '18 110')
+            wait_for(lambda: bottom_row() == 10)
+            assert_bottom_divider(9, 110)
             after = int(get('%opt{native_picker_gap_after}'))
             size = int(get('%opt{native_picker_gap_size}'))
             cursor = int(get('%val{cursor_line}'))
@@ -279,7 +297,8 @@ def run(kak, kakrc):
             wait_for(lambda: get('%opt{native_picker_gap_size}') == '0')
             assert int(get('%val{cursor_line}')) == logical
             move('P')
-            wait_for(lambda: bottom_row() == 9)
+            wait_for(lambda: bottom_row() == 10)
+            assert_bottom_divider(9, 110)
             after = int(get('%opt{native_picker_gap_after}'))
             send(f'select {after + 1}.1,{after + 1}.1')
             picker = get('%val{bufname}')
