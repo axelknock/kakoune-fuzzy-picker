@@ -1,4 +1,4 @@
-"""Run both editor fixtures with private configuration and session sockets."""
+"""Run the editor fixtures with private configuration and session sockets."""
 
 import os
 from pathlib import Path
@@ -21,7 +21,7 @@ def run(kak, plugin):
             path = root / key.lower()
             path.mkdir(mode=0o700)
             env[key] = str(path)
-        for test in ('pickers.py', 'previews.py'):
+        for test in ('pickers.py', 'previews.py', 'buffers.py'):
             subprocess.run([sys.executable, '-B', tests / test, kak, rc], env=env, check=True)
         if plugin != '--autoload':
             subprocess.run([sys.executable, '-B', tests / 'failures.py', kak, Path(plugin).resolve()],

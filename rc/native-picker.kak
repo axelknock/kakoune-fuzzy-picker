@@ -3,7 +3,7 @@ declare-option -docstring 'Preview side: right or left' str native_picker_previe
 declare-option -hidden range-specs native_picker_preview_right
 declare-option -hidden line-specs native_picker_preview
 declare-option -hidden int native_picker_rows 0
-declare-option -docstring 'Absolute paths for the displayed picker results in order' str-list native_picker_results
+declare-option -docstring 'File paths or buffer names for displayed picker results in order' str-list native_picker_results
 declare-option -docstring 'Preview column width as a percentage of the window (10–70)' int native_picker_preview_width 45
 declare-option -hidden str native_picker_socket
 declare-option -hidden str native_picker_owner
@@ -22,9 +22,15 @@ set-face global NativePickerMatch +b@Information
 set-face global NativePickerActiveRow +r@Default
 
 define-command -params 0..1 -docstring 'Pick files from a directory (default: Git root or current directory)' native-picker-files %{
+  native-picker-start files %arg{@}
+}
+define-command -docstring 'Pick an already open Kakoune buffer' native-picker-buffers %{
+  native-picker-start buffers
+}
+define-command -hidden -params 1..2 native-picker-start %{
   evaluate-commands %sh{
-    "$kak_opt_native_picker_libexec/picker" start "$1" "$kak_session" "$kak_client" "$kak_bufname" "$kak_selections_desc" "$kak_selection_desc" "$kak_opt_native_picker_limit" ||
-      printf "%s\n" "fail 'Unable to start the file picker. Check the installation and Python interpreter.'"
+    "$kak_opt_native_picker_libexec/picker" start "$1" "$2" "$kak_session" "$kak_client" "$kak_bufname" "$kak_selections_desc" "$kak_selection_desc" "$kak_opt_native_picker_limit" ||
+      printf '%s\n' "fail 'Unable to start the picker. Check the installation and Python interpreter.'"
   }
 }
 define-command -hidden -params 1 native-picker-event %{

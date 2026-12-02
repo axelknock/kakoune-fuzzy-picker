@@ -16,7 +16,7 @@ import threading
 import time
 
 from transport import KAK, call, quote
-import files
+import providers
 
 NUCLEO = Path(__file__).with_name('nucleo-helper-util')
 
@@ -68,19 +68,21 @@ def right_preview(row, candidate, left_width, markup):
 
 
 def start(args):
-    directory, session, client, origin, selections, main, limit = args
-    project = files.project_root(directory)
+    kind, directory, session, client, origin, selections, main, limit = args
+    if kind not in ('files', 'buffers'):
+        raise RuntimeError(f'Unknown picker provider: {kind}')
+    project = str(providers.project_root(directory)) if kind == 'files' else None
     if not os.access(NUCLEO, os.X_OK):
-        raise RuntimeError('File picker matcher is missing. Reinstall the plugin.')
+        raise RuntimeError('Picker matcher is missing. Reinstall the plugin.')
     try:
         import wcwidth
     except ImportError as error:
-        raise RuntimeError('File picker requires the Python wcwidth package.') from error
+        raise RuntimeError('Picker requires the Python wcwidth package.') from error
     limit = max(1, int(limit))
     root = Path(tempfile.mkdtemp(prefix='kak-pick-', dir='/tmp'))
     name = '*native-picker-' + root.name + '*'
     state = dict(session=session, client=client, origin=origin, selections=selections,
-                 main=main, project=str(project), limit=limit, name=name)
+                 main=main, kind=kind, project=project, limit=limit, name=name)
     (root / 'state').write_text(json.dumps(state))
     with (root / 'log').open('w') as log:
         # No threads exist yet: reuse this interpreter for the detached worker.
@@ -116,7 +118,7 @@ def start(args):
                 f'set-option buffer native_picker_owner {quote(client)}',
                 'set-option buffer native_picker_query %{#}',
                 'set-option buffer native_picker_results',
-                "set-option buffer native_picker_title 'Files> '",
+                f'set-option buffer native_picker_title {quote(kind.title() + "> ")}',
                 'set-option buffer native_picker_status Loading…',
                 "set-option window modelinefmt '%opt{native_picker_title} %opt{native_picker_status}'",
                 'add-highlighter buffer/picker-matches ranges native_picker_matches',
@@ -148,6 +150,7 @@ class Picker:
         self.loaded = False
         self.load_started = False
         self.failure = None
+        self.error_title = ("Buffer" if self.state["kind"] == "buffers" else "File") + " picker failed"
         self.dataset_revision = 0
         self.entries = {}
         self.snapshots = {}
@@ -200,14 +203,15 @@ class Picker:
 
     def load(self):
         try:
-            entries = files.collect(self.state['project'])
+            entries = providers.collect(self.state, self.root)
             self.incoming.put(('loaded', entries))
         except (OSError, RuntimeError) as error:
-            self.incoming.put(('error', 'File listing failed: ' + str(error)))
+            item = 'Buffer' if self.state['kind'] == 'buffers' else 'File'
+            self.incoming.put(('error', item + ' listing failed: ' + str(error)))
 
     def request_query(self):
         self.write(dict(op='query', id=self.epoch, query=self.query,
-                        paths=True, limit=self.state['limit']))
+                        paths=self.state['kind'] == 'files', limit=self.state['limit']))
 
     def render(self, response):
         rows = [self.entries[row['id']] for row in response['items']]
@@ -217,7 +221,7 @@ class Picker:
         contents = self.root / 'contents'
         contents.write_text(text)
         highlights = []
-        paths = ' '.join(quote(row["file"]) for row in rows)
+        targets = ' '.join(quote(row["target"]) for row in rows)
         for number, (row, match) in enumerate(zip(rows, response['items']), 1):
             encoded = row['text'].encode()
             for start, end in match['ranges']:
@@ -243,7 +247,7 @@ set-option buffer native_picker_revision {quote(revision)}
 set-option buffer native_picker_status {quote(status)}
 set-option buffer native_picker_matches %val{{timestamp}} {' '.join(quote(h) for h in highlights)}
 native-picker-mark-active
-set-option buffer native_picker_results {paths}
+set-option buffer native_picker_results {targets}
 '''
         if self.preview_enabled:
             commands += 'native-picker-refresh-preview\n'
@@ -275,7 +279,7 @@ set-option buffer native_picker_results {paths}
             target = (revision, line, height)
             if self.preview_contents is None or self.preview_contents[0] != target:
                 try:
-                    title, text = files.preview(self.state, self.root, rows[line - 1], max_lines=max(1, height - 3))
+                    title, text = providers.preview(self.state, self.root, rows[line - 1], max_lines=max(1, height - 3))
                 except (OSError, RuntimeError) as error:
                     title, text = 'Preview', str(error)
                 self.preview_contents = (target, title, text)
@@ -317,7 +321,12 @@ set-option buffer native_picker_results {paths}
         return [rows[i - 1] for i in indices]
 
     def finish(self, entries=None, restore=True):
-        commands = ['remove-hooks buffer native-picker']
+        kind = self.state['kind']
+        # Resolve all buffer names before switching away from the picker. If a
+        # listed buffer has gone away, keep the picker open and report the error.
+        commands = [f'evaluate-commands -no-hooks -draft -buffer {quote(entry["target"])} nop'
+                    for entry in entries or [] if kind == 'buffers']
+        commands.append('remove-hooks buffer native-picker')
         if restore:
             selections = self.state['selections'].split()
             if self.state['main'] in selections:
@@ -326,7 +335,7 @@ set-option buffer native_picker_results {paths}
             restore_commands = f'buffer -- {quote(self.state["origin"])}; select ' + ' '.join(selections)
             commands += [f'try {quote(restore_commands)} catch %{{ edit -scratch *scratch* }}']
         for entry in entries or []:
-            commands.append(f'edit -existing -- {quote(entry["file"])}')
+            commands.append(providers.open_command(kind, entry))
         commands.append(f'delete-buffer! -- {quote(self.state["name"])}')
         self.rpc('\n'.join(commands))
         self.alive = False
@@ -368,7 +377,7 @@ set-option buffer native_picker_results {paths}
         elif action == 'accept':
             entries = self.selected(event)
             if self.failure:
-                self.guarded(f'info -title "File picker failed" -- {quote(self.failure)}')
+                self.guarded(f'info -title {quote(self.error_title)} -- {quote(self.failure)}')
             elif entries and not self.has_unready_filter():
                 self.finish(entries, restore=False)
             else:
@@ -446,7 +455,7 @@ set-option buffer native_picker_results {paths}
                                  'set-option buffer native_picker_preview_command nop\n'
                                  "evaluate-commands -draft -no-hooks -save-regs '\"' "
                                  "%{ set-option buffer readonly false; execute-keys '%d'; set-option buffer readonly true }\n"
-                                 f'echo -debug -- {message}\ninfo -title "File picker failed" -- {message}')
+                                 f'echo -debug -- {message}\ninfo -title {quote(self.error_title)} -- {message}')
             if time.monotonic() - last_check > 2:
                 # Disconnects and manually switching away must not leak workers.
                 with tempfile.TemporaryDirectory(dir=self.root) as directory:

@@ -1,6 +1,6 @@
 # Kakoune Native Picker
 
-Find and filter project files with Nucleo fuzzy matching or regular expressions.
+Find and filter project files and open buffers with Nucleo fuzzy matching and regular expressions.
 
 ## Install
 
@@ -89,21 +89,36 @@ the picker rejects the entire listing and displays the offending path with
 escaped bytes. Press Escape twice to return, correct the filename or adjust
 the project's ignore rules, and reopen the picker.
 
+## Pick buffers
+
+Run `:native-picker-buffers` to search the buffers already open in this
+Kakoune session, including scratch buffers. The current buffer starts
+first, and the picker's own result buffers are omitted. Use the same fuzzy
+or regex filters, navigation, and selections as in the file picker. After
+Escape freezes the list, `p` previews live buffer contents, including
+unsaved edits. Enter switches to the main selected buffer; it never opens a
+file from disk or closes any buffers.
+
+To try it in the isolated `make try` session, press Escape twice to dismiss
+the initial file picker, open a few files or scratch buffers, then run
+`:native-picker-buffers`.
+
 ## Use the results in your own commands
 
 The picker buffer exposes `native_picker_results` as a Kakoune string list.
-It contains the absolute paths for the current displayed results in their
-display order, up to the picker limit. It is independent of your selections.
+It contains the exact targets in display order, up to the picker limit:
+absolute paths in the file picker, exact Kakoune buffer names in the buffer
+picker. It is independent of your selections.
 It is empty before the first results arrive, for an invalid regex, and
 when there are no matches. Escape freezes the displayed list so you can
 use it from normal mode. Other picker buffers have separate lists.
 
-Pass `%opt{native_picker_results}` **unquoted** to a command to keep each path
+Pass `%opt{native_picker_results}` **unquoted** to a command to keep each value
 as its own argument, even if it contains whitespace or a newline. A Kakoune
 command can forward `%arg{@}` unquoted; a shell expansion can read `"$@"`.
-Do not join the paths into a shell command.
+Do not join the values into a shell command.
 
-For example, define this read-only command, filter the file list, press
+For example, define this read-only command, filter the **file** list, press
 Escape once, and run `:preview-uppercase-extensions %opt{native_picker_results}`.
 It shows the proposed old and new names without renaming anything:
 
@@ -146,7 +161,7 @@ you quit. Use `PROJECT_DIR=/path/to/project make try` to test another project.
 
 Run `make test` with the dependencies above. It tests the Rust matcher,
 installs the plugin in a temporary prefix, then opens fresh Kakoune sessions
-for the file-selection and preview suites. It uses synthetic projects and a
+for the file, buffer, and preview suites. It uses synthetic projects and a
 private runtime directory.
 
 The original plugin and matcher wrapper are [MIT licensed](LICENSE).

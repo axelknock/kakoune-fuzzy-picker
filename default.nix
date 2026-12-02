@@ -56,7 +56,7 @@ stdenvNoCC.mkDerivation {
     runHook postInstall
   '';
   meta = {
-    description = "Fuzzy file picker using native Kakoune selections";
+    description = "Fuzzy file and buffer pickers using native Kakoune selections";
     license = lib.licenses.mit;
     platforms = lib.platforms.linux;
   };
