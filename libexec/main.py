@@ -499,9 +499,15 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
                 commands.append('remove-hooks buffer native-picker')
                 commands.append(f'try {quote(restore)} catch %{{ edit -scratch *scratch* }}')
         else:
-            commands.append('remove-hooks buffer native-picker')
             command = {'switch-buffer': 'buffer', 'open-file': 'edit -existing'}[action]
-            commands.extend(f'{command} -- {target}' for target in targets)
+            picker = quote(self.state['name'])
+            invoke = '\n'.join(f'{command} -- {target}' for target in targets)
+            # Earlier targets can already be open if a later one fails. Return
+            # to the picker with its hooks intact so the error stays visible.
+            recover = f'try %{{ buffer -- {picker} }}; fail -- %val{{error}}'
+            commands.append('try ' + quote(invoke) + ' catch ' + quote(recover))
+            commands.append(f'evaluate-commands -draft -buffer {picker} '
+                            '%{ remove-hooks buffer native-picker }')
         commands.append(f'delete-buffer! -- {quote(self.state["name"])}')
         self.rpc('\n'.join(commands))
         self.alive = False

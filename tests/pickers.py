@@ -262,6 +262,28 @@ def run(kak, kakrc):
             assert get('%val{buffile}', 'observer') == str(source)
             print('PASS: multiple native selections, main entry visible, unusual filenames, client isolation')
 
+            # Listing a file does not keep it from being moved or deleted
+            # before the user opens the selected rows.
+            send('edit ' + quote(source))
+            for suffix in ('a', 'b'):
+                (project / f'vanishing-{suffix}').touch()
+            send('native-picker-files')
+            wait_for(lambda: get('%val{bufname}').startswith('*native-picker-'))
+            filtered(b'vanishing-', 2)
+            keys(b'\x1b')
+            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            first, second = map(Path, result_paths())
+            second.unlink()
+            picker_name = get('%val{bufname}')
+            send('select 2.1,2.1 1.1,1.1; native-picker-accept')
+            wait_for(lambda: first.name in get('%val{buflist}'))
+            wait_for(lambda: b'No such file' in output or b'file not found' in output.lower())
+            assert get('%val{bufname}') == picker_name
+            send('select 1.1,1.1; native-picker-accept')
+            wait_for(lambda: get('%val{buffile}') == str(first))
+            first.unlink()
+            print('PASS: a missing file reports the error in the picker and allows retry')
+
             bad = os.fsencode(project) + b"/invalid-\xff.txt"
             with open(bad, 'wb') as stream:
                 stream.write(b'fixture')
