@@ -20,6 +20,8 @@ import providers
 
 NUCLEO = Path(__file__).with_name('nucleo-helper-util')
 PREVIEW_COMMAND = 'native-picker-event preview'
+# A dedicated themed face and heavier glyph keep the boundary visible on blank rows.
+PREVIEW_DIVIDER = '┃'
 BOTTOM_NAV = 'hook -group native-picker-bottom buffer NormalKey [jk] %{ native-picker-skip-preview %val{hook_param} }'
 
 SELECTION = re.compile(r'(\d+)\.(\d+),(\d+)\.(\d+)')
@@ -80,7 +82,7 @@ def right_preview(row, candidate, left_width, markup):
         byte += len(character.encode())
     padding = ' ' * max(0, left_width - wcswidth(visible) - 1)
     # Insert after the newline so the native cursor stays in the candidate area.
-    specs.append(display_spec(f'{row}.{byte + 1}+0', '{+F@Default}' + padding + '│ ' + markup))
+    specs.append(display_spec(f'{row}.{byte + 1}+0', padding + f'{{StatusLine}}{PREVIEW_DIVIDER} ' + markup))
     return specs
 
 
@@ -438,10 +440,10 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
             face = 'Information' if offset < 2 else 'Default'
             row = top + offset
             if side == 'left':
-                flags.append(display_spec(str(row), f'{{{face}}}{markup} {{Default}}│ '))
+                flags.append(display_spec(str(row), f'{{{face}}}{markup} {{StatusLine}}{PREVIEW_DIVIDER}{{Default}} '))
             else:
                 candidate = rows[row - 1]['text'] if row <= len(rows) else ''
-                flags.extend(right_preview(row, candidate, width - column, f'{{+F@{face}}}{markup}'))
+                flags.extend(right_preview(row, candidate, width - column, f'{{{face}}}{markup}'))
         option = 'native_picker_preview' if side == 'left' else 'native_picker_preview_right'
         commands = (f'native-picker-pad-preview {top + height - 1}\n'
                     'set-option buffer native_picker_preview %val{timestamp}\n'

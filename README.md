@@ -95,10 +95,10 @@ to try the setting.
 Set `native_picker_limit` to change how many matches appear (default 1000).
 Set `native_picker_preview_side` to `left` or `right`, and `native_picker_preview_width`
 to a percentage between 10 and 70. The scratch buffer renders the preview in
-a separate column so its text stays outside your selections. In frozen
-results mode, press Shift-p (`P`) with a preview open to move it to the
-bottom half of the picker window; press it again to return to the configured
-side. The placement is only for this picker. Bottom preview rows do not
+a separate column with a themed divider, so its text stays outside your
+selections. In frozen results mode, press Shift-p (`P`) with a preview open
+to move it to the bottom half of the picker window; press it again to return
+to the configured side. The placement is only for this picker. Bottom preview rows do not
 count as results.
 
 Filenames must be valid UTF-8. If an included path contains invalid bytes,

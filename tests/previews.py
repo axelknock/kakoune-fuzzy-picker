@@ -71,6 +71,7 @@ def run(kak, kakrc):
             wait_for(ready.exists)
             resize(30, 120)
             wait_for(lambda: get('%val{window_width}') == '120')
+            send('face global StatusLine rgb:123456,default')
             open_picker('.txt')
             wait_for(lambda: get('%opt{native_picker_status}').startswith('2 / 2'))
             assert 'PREVIEW' not in visible()
@@ -80,7 +81,16 @@ def run(kak, kakrc):
             wait_for(lambda: 'PREVIEW' in visible())
             draw = [event for event in events if event['method'] == 'draw'][-1]
             header = ''.join(atom['contents'] for atom in draw['params'][0][0])
-            assert header.index('Preview') > header.index('.txt'), header
+            assert header.index('.txt') < header.index('┃') < header.index('Preview'), header
+
+            def assert_divider(height):
+                draw = [event for event in events if event['method'] == 'draw'][-1]
+                for row in draw['params'][0][:height]:
+                    divider = [atom for atom in row if '┃' in atom['contents']]
+                    assert len(divider) == 1 and '123456' in json.dumps(divider[0]), row
+                assert len(draw['params'][0]) >= height, draw
+
+            assert_divider(30)
             def preview_position():
                 draw = [event for event in events if event['method'] == 'draw'][-1]
                 header = ''.join(atom['contents'] for atom in draw['params'][0][0])
@@ -90,6 +100,7 @@ def run(kak, kakrc):
             send('set-option buffer native_picker_preview_side left')
             move('<c-l>')
             wait_for(lambda: preview_position() == 'left')
+            assert_divider(30)
             send('set-option buffer native_picker_preview_side right')
             move('<c-l>')
             wait_for(lambda: preview_position() == 'right')
@@ -253,6 +264,7 @@ def run(kak, kakrc):
                 return -1
 
             wait_for(lambda: bottom_row() == 7)
+            assert '┃' not in visible()
             move('7j')
             wait_for(lambda: int(get('%val{window_range}').split()[0]) > 0)
             wait_for(lambda: bottom_row() == 7)
