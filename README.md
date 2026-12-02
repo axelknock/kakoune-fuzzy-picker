@@ -7,20 +7,15 @@ and regular expressions.
 
 ### Nix
 
-The package includes the matcher and wraps the controller with its runtime
-dependencies. In Home Manager, point `callPackage` at your checkout:
+Add the package to Home Manager's `programs.kakoune.plugins` list. The
+package includes the matcher and its runtime dependencies; Home Manager's
+Kakoune wrapper loads the plugin automatically.
 
 ```nix
 programs.kakoune = {
   enable = true;
   plugins = [ (pkgs.callPackage ./kakoune-native-picker { }) ];
 };
-```
-
-To build the package from the checkout with a local Nixpkgs:
-
-```sh
-nix-build -E 'with import <nixpkgs> {}; callPackage ./. {}'
 ```
 
 ### Manually
