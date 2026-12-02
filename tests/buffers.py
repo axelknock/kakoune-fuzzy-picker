@@ -86,6 +86,7 @@ def run(kak, kakrc):
             assert hidden not in all_names and not any('unopened.txt' in n for n in all_names)
             assert not any(n.startswith('*native-picker-kak-pick-') for n in all_names)
             assert get('%opt{native_picker_title}').startswith('Buffers>')
+            assert get('%opt{native_picker_preview_command}') == 'nop'
             keys('notes')
             wait_for(lambda: targets() == [scratch])
             keys('<esc>')
@@ -122,6 +123,23 @@ def run(kak, kakrc):
             assert get('%val{bufname}') == picker
             keys('<esc>')
             wait_for(lambda: get('%val{bufname}') == origin)
+            send('set-option buffer native_picker_preview_on_start true; native-picker-buffers')
+            wait_for(lambda: origin in targets())
+            wait_for(lambda: 'Preview' in visible() and 'UNSAVED_FILE_MARKER' in visible())
+            assert get('%opt{native_picker_filtering}') == 'true'
+            keys('<esc>')
+            keys('p')
+            wait_for(lambda: get('%opt{native_picker_preview_command}') == 'nop')
+            wait_for(lambda: 'UNSAVED_FILE_MARKER' not in visible())
+            send('native-picker-cancel')
+            wait_for(lambda: get('%val{bufname}') == origin)
+            assert get('%opt{native_picker_preview_on_start}') == 'true'
+            send('native-picker-buffers')
+            wait_for(lambda: origin in targets())
+            wait_for(lambda: 'Preview' in visible() and 'UNSAVED_FILE_MARKER' in visible())
+            send('native-picker-cancel')
+            wait_for(lambda: get('%val{bufname}') == origin)
+            print('PASS: buffer preview default from the opening buffer survives a per-instance toggle')
             print('PASS: open file and scratch buffers, exact names, switch, unsaved preview, and missing buffers')
         finally:
             subprocess.run([kak, '-p', session], input='kill!\n', text=True, check=False, timeout=5)

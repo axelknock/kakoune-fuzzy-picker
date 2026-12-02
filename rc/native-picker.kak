@@ -1,4 +1,5 @@
 declare-option -hidden str native_picker_libexec %sh{ printf '%s/libexec' "$(dirname "$kak_source")" }
+declare-option -docstring 'Show the preview when a file or buffer picker opens' bool native_picker_preview_on_start false
 declare-option -docstring 'Preview side: right or left' str native_picker_preview_side right
 declare-option -hidden range-specs native_picker_preview_right
 declare-option -hidden line-specs native_picker_preview
@@ -29,7 +30,7 @@ define-command -docstring 'Pick an already open Kakoune buffer' native-picker-bu
 }
 define-command -hidden -params 1..2 native-picker-start %{
   evaluate-commands %sh{
-    "$kak_opt_native_picker_libexec/picker" start "$1" "$2" "$kak_session" "$kak_client" "$kak_bufname" "$kak_selections_desc" "$kak_selection_desc" "$kak_opt_native_picker_limit" ||
+    "$kak_opt_native_picker_libexec/picker" start "$1" "$2" "$kak_session" "$kak_client" "$kak_bufname" "$kak_selections_desc" "$kak_selection_desc" "$kak_opt_native_picker_limit" "$kak_opt_native_picker_preview_on_start" ||
       printf '%s\n' "fail 'Unable to start the picker. Check the installation and Python interpreter.'"
   }
 }

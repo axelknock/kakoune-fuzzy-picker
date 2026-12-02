@@ -79,6 +79,19 @@ and no results until fixed.
 For example, filter to two matching files, press Escape, use `%` to select
 both rows, press `p` to read the preview, then press Enter to open both files.
 
+Both pickers start with previews off. To show them on startup, add this to
+your `kakrc` after loading the plugin:
+
+```kak
+set-option global native_picker_preview_on_start true
+```
+
+The picker uses the option from the buffer or window you open it from.
+Pressing `p` only toggles the current picker; it does not change the default.
+Because `make try` skips your normal `kakrc`, dismiss the initial picker with
+Escape twice, run the command above in that session, then reopen a picker
+to try the setting.
+
 Set `native_picker_limit` to change how many matches appear (default 1000).
 Set `native_picker_preview_side` to `left` or `right`, and `native_picker_preview_width`
 to a percentage between 10 and 70. The scratch buffer renders the preview in

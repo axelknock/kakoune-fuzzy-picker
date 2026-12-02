@@ -208,6 +208,31 @@ def run(kak, kakrc):
             assert 'UNSAVED_MARKER' not in source.read_text()
             send('native-picker-cancel')
             wait_for(lambda: get('%val{buffile}') == str(source))
+            send('set-option global native_picker_preview_on_start true')
+            open_picker('first.txt')
+            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
+            wait_for(lambda: 'UNSAVED_MARKER' in visible())
+            assert get('%opt{native_picker_filtering}') == 'true'
+            move('<esc>')
+            toggle()
+            wait_for(lambda: get('%opt{native_picker_preview_command}') == 'nop')
+            wait_for(lambda: 'UNSAVED_MARKER' not in visible())
+            assert get('%opt{native_picker_preview_on_start}') == 'true'
+            send('native-picker-cancel')
+            wait_for(lambda: get('%val{buffile}') == str(source))
+            open_picker('first.txt')
+            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
+            wait_for(lambda: 'UNSAVED_MARKER' in visible())
+            send('native-picker-cancel')
+            wait_for(lambda: get('%val{buffile}') == str(source))
+            send('set-option buffer native_picker_preview_on_start false')
+            open_picker('first.txt')
+            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
+            assert get('%opt{native_picker_preview_command}') == 'nop'
+            assert 'UNSAVED_MARKER' not in visible()
+            send('native-picker-cancel')
+            wait_for(lambda: get('%val{buffile}') == str(source))
+            print('PASS: file preview default, per-instance toggle, reopen, and origin-buffer override')
             print('PASS: live main-selection preview, separate display column, multiple selections, resizing, filtering, and closing')
         except Exception:
             if process.poll() is not None:

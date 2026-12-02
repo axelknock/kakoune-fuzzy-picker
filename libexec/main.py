@@ -19,6 +19,7 @@ from transport import KAK, call, quote
 import providers
 
 NUCLEO = Path(__file__).with_name('nucleo-helper-util')
+PREVIEW_COMMAND = 'native-picker-event preview'
 
 
 def fit_column(text, width):
@@ -68,7 +69,8 @@ def right_preview(row, candidate, left_width, markup):
 
 
 def start(args):
-    kind, directory, session, client, origin, selections, main, limit = args
+    kind, directory, session, client, origin, selections, main, limit, preview = args
+    preview = preview == 'true'
     if kind not in ('files', 'buffers'):
         raise RuntimeError(f'Unknown picker provider: {kind}')
     project = str(providers.project_root(directory)) if kind == 'files' else None
@@ -82,7 +84,7 @@ def start(args):
     root = Path(tempfile.mkdtemp(prefix='kak-pick-', dir='/tmp'))
     name = '*native-picker-' + root.name + '*'
     state = dict(session=session, client=client, origin=origin, selections=selections,
-                 main=main, kind=kind, project=project, limit=limit, name=name)
+                 main=main, kind=kind, project=project, limit=limit, name=name, preview=preview)
     (root / 'state').write_text(json.dumps(state))
     with (root / 'log').open('w') as log:
         # No threads exist yet: reuse this interpreter for the detached worker.
@@ -118,6 +120,7 @@ def start(args):
                 f'set-option buffer native_picker_owner {quote(client)}',
                 'set-option buffer native_picker_query %{#}',
                 'set-option buffer native_picker_results',
+                f"set-option buffer native_picker_preview_command {quote(PREVIEW_COMMAND if preview else 'nop')}",
                 f'set-option buffer native_picker_title {quote(kind.title() + "> ")}',
                 'set-option buffer native_picker_status Loading…',
                 "set-option window modelinefmt '%opt{native_picker_title} %opt{native_picker_status}'",
@@ -156,7 +159,7 @@ class Picker:
         self.snapshots = {}
         self.revision = 0
         self.preview_target = None
-        self.preview_enabled = False
+        self.preview_enabled = self.state['preview']
         self.preview_side = 'right'
         self.preview_contents = None
         self.helper = None
@@ -390,7 +393,7 @@ set-option buffer native_picker_results {targets}
             self.preview_enabled = not self.preview_enabled
             self.preview_target = None
             self.preview_contents = None
-            command = 'native-picker-event preview' if self.preview_enabled else 'nop'
+            command = PREVIEW_COMMAND if self.preview_enabled else 'nop'
             self.guarded(f'set-option buffer native_picker_preview_command {quote(command)}')
             if self.preview_enabled:
                 self.show_preview(event)
