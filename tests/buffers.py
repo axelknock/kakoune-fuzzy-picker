@@ -148,6 +148,26 @@ def run(kak, kakrc):
             wait_for(lambda: 'Preview' in visible() and 'UNSAVED_FILE_MARKER' in visible())
             send('native-picker-cancel')
             wait_for(lambda: get('%val{bufname}') == origin)
+            definition = root / 'buffers.json'
+            definition.write_text(json.dumps(dict(
+                source='buffers', matching='text', preview='none', preview_on_start=True,
+                label='Named Buffers', item='Buffer', default='switch',
+                actions={'switch': 'switch-buffer', 'capture': {'command': 'native-picker-user-capture'}})))
+            send('define-command -params 1.. native-picker-user-capture %{ capture-buffer-results %arg{@} }')
+            send(f'native-picker {quote(definition)}')
+            wait_for(lambda: scratch in targets())
+            keys('notes')
+            wait_for(lambda: targets() == [scratch])
+            keys('<esc>')
+            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            keys('p')
+            assert get('%opt{native_picker_preview_command}') == 'nop'
+            args.unlink(missing_ok=True)
+            send('native-picker-action capture')
+            wait_for(args.exists)
+            assert json.loads(args.read_text()) == [scratch]
+            wait_for(lambda: get('%val{bufname}') == origin)
+            print('PASS: custom buffer definition, disabled preview, and exact named-action argument')
             print('PASS: buffer preview default from the opening buffer survives a per-instance toggle')
             print('PASS: open file and scratch buffers, exact names, switch, unsaved preview, and missing buffers')
         finally:

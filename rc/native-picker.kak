@@ -30,15 +30,18 @@ define-command -params 0..1 -docstring 'Pick files from a directory (default: Gi
 define-command -docstring 'Pick an already open Kakoune buffer' native-picker-buffers %{
   native-picker-start buffers
 }
+define-command -params 1..2 -docstring 'Start a built-in picker or a trusted absolute JSON definition' native-picker %{
+  native-picker-start %arg{@}
+}
 define-command -hidden -params 1..2 native-picker-start %{
   evaluate-commands %sh{
     "$kak_opt_native_picker_libexec/picker" start "$1" "$2" "$kak_session" "$kak_client" "$kak_bufname" "$kak_selections_desc" "$kak_selection_desc" "$kak_opt_native_picker_limit" "$kak_opt_native_picker_preview_on_start" ||
       printf '%s\n' "fail 'Unable to start the picker. Check the installation and Python interpreter.'"
   }
 }
-define-command -hidden -params 1 native-picker-event %{
+define-command -hidden -params 1..2 native-picker-event %{
   evaluate-commands %sh{
-    "$kak_opt_native_picker_libexec/picker" event "$kak_opt_native_picker_socket" "$kak_client" "$1" "$kak_opt_native_picker_epoch" "$kak_opt_native_picker_query" "$kak_opt_native_picker_revision" "$kak_selections_desc" "$kak_cursor_line" "$kak_window_range" "$kak_window_height" "$kak_window_width" "$kak_opt_native_picker_preview_width" "$kak_opt_native_picker_preview_side" "$kak_selection_desc" "$kak_opt_native_picker_gap_after" "$kak_opt_native_picker_gap_size"
+    "$kak_opt_native_picker_libexec/picker" event "$kak_opt_native_picker_socket" "$kak_client" "$1" "$kak_opt_native_picker_epoch" "$kak_opt_native_picker_query" "$kak_opt_native_picker_revision" "$kak_selections_desc" "$kak_cursor_line" "$kak_window_range" "$kak_window_height" "$kak_window_width" "$kak_opt_native_picker_preview_width" "$kak_opt_native_picker_preview_side" "$kak_selection_desc" "$kak_opt_native_picker_gap_after" "$kak_opt_native_picker_gap_size" "$2"
   }
 }
 define-command -hidden -params 1 native-picker-query %{
@@ -102,6 +105,14 @@ define-command -hidden native-picker-mark-active %{
       fi
     }
   }
+}
+define-command -params 1 -docstring 'Run a named action on the selected results of a frozen picker' native-picker-action %{
+  evaluate-commands %sh{
+    if [ "$kak_opt_filetype" != native-picker ] || [ "$kak_opt_native_picker_filtering" = true ]; then
+      printf '%s\n' "fail 'Picker actions require frozen picker results (press Escape once)'"
+    fi
+  }
+  native-picker-event named-action %arg{1}
 }
 define-command -hidden native-picker-accept %{
   native-picker-event accept

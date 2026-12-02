@@ -69,19 +69,19 @@ def collect_buffers(state, root):
     return sorted(entries.values(), key=lambda entry: entry['target'] != state['origin'])
 
 
+
+SOURCES = {
+    'files': (project_root, lambda state, root: collect_files(state['project'])),
+    'buffers': (None, collect_buffers),
+}
+
+
 def collect(state, root):
-    if state['kind'] == 'buffers':
-        return collect_buffers(state, root)
-    return collect_files(state['project'])
-
-
-def open_command(kind, entry):
-    # Buffer picks must never reopen a file or create a missing buffer.
-    command = 'buffer' if kind == 'buffers' else 'edit -existing'
-    return f'{command} -- {quote(entry["target"])}'
+    return SOURCES[state['definition']['source']][1](state, root)
 
 
 def preview(state, root, entry, max_lines):
+    strategy = state['definition']['preview']
     name = entry['target']
     with tempfile.TemporaryDirectory(dir=root) as directory:
         directory = Path(directory)
@@ -91,11 +91,11 @@ def preview(state, root, entry, max_lines):
                  f"%{{ execute-keys '%'; echo -to-file {quote(snapshot)} -- %val{{selection}} }}", directory)
             text = snapshot.read_text(errors='replace')
         except RuntimeError as error:
-            if state['kind'] == 'buffers':
+            if strategy == 'buffer':
                 raise RuntimeError(f'Buffer is no longer available: {display(name)}') from error
             with open(name, encoding='utf-8', errors='replace') as stream:
                 text = stream.read(1024 * 1024)
     lines = text.splitlines()[:max_lines]
     excerpt = '\n'.join(f'  {number:4} {display(line)[:100]}' for number, line in enumerate(lines, 1))
-    label = 'buffer' if state['kind'] == 'buffers' else 'file'
+    label = strategy
     return display(name), excerpt or f'(empty {label})'

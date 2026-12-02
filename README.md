@@ -120,6 +120,58 @@ To try it in the isolated `make try` session, press Escape twice to dismiss
 the initial file picker, open a few files or scratch buffers, then run
 `:native-picker-buffers`.
 
+## Define a picker and its actions
+
+`:native-picker-files [directory]` and `:native-picker-buffers` are the built-in
+definitions. To customize one, save a JSON definition you trust outside the
+projects you browse and pass its absolute path explicitly. No project
+configuration is discovered automatically.
+
+```json
+{
+  "source": "files",
+  "matching": "path",
+  "preview": "file",
+  "preview_on_start": "inherit",
+  "label": "Workspace",
+  "item": "File",
+  "actions": {
+    "visit": "open-file",
+    "report": { "command": "native-picker-user-report" }
+  },
+  "default": "visit"
+}
+```
+
+- `source` is `files` or `buffers`. Only the file source accepts an optional
+  directory. `matching` is `path` for Nucleo's path-aware scoring or `text`
+  for ordinary scoring.
+- `preview` is `file` or `buffer` to match the source, or `none` to
+  disable it. The optional `preview_on_start` is `true`, `false`, or
+  `"inherit"` (the default, using the invoking buffer's Kakoune option).
+- `label` names the prompt; `item` names the targets in errors.
+- `actions` is a map of names to `"open-file"` for files,
+  `"switch-buffer"` for buffers, or a user command as in the example.
+  `default` is a key in that map. Enter runs only that action.
+
+For this example, define a harmless Kakoune command that displays its arguments:
+
+```kak
+define-command -params 1.. native-picker-user-report %{
+  echo -- %arg{@}
+}
+```
+
+Run `:native-picker /absolute/path/workspace-picker.json [directory]`.
+After freezing the results with Escape, run `:native-picker-action report`
+on your selection, or use that command in a mapping. It does not install
+any new default keys. Each selected target is passed as its own exact
+argument, with the main selection last. The custom command runs in the
+original buffer and closes the picker on success. Preview-only rows are
+never targets. Custom commands must use the reserved `native-picker-user-`
+prefix, take positional arguments, and treat them as data, not shell or
+Kakoune code.
+
 ## Use the results in your own commands
 
 The picker buffer exposes `native_picker_results` as a Kakoune string list.
