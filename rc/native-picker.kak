@@ -15,8 +15,10 @@ declare-option -hidden str native_picker_status
 declare-option -hidden int native_picker_epoch 0
 declare-option -hidden bool native_picker_filtering false
 declare-option -hidden range-specs native_picker_matches
+declare-option -hidden range-specs native_picker_active_row
 declare-option -docstring 'Maximum number of native picker results displayed' int native_picker_limit 1000
 set-face global NativePickerMatch +b@Information
+set-face global NativePickerActiveRow +r@Default
 
 define-command -params 0..1 -docstring 'Pick files from a directory (default: Git root or current directory)' native-picker-files %{
   evaluate-commands %sh{
@@ -36,6 +38,7 @@ define-command -hidden -params 1 native-picker-query %{
 }
 define-command -hidden native-picker-freeze %{
   set-option buffer native_picker_filtering false
+  set-option buffer native_picker_active_row %val{timestamp}
   set-option -add buffer native_picker_epoch 1
   unmap buffer prompt <c-n>
   unmap buffer prompt <c-p>
@@ -55,10 +58,12 @@ define-command -hidden -params 1 native-picker-step %{
     }
   }
   select %opt{native_picker_target}
+  native-picker-mark-active
   native-picker-refresh-preview
 }
 define-command -hidden native-picker-filter %{
   set-option buffer native_picker_filtering true
+  native-picker-mark-active
   map buffer prompt <c-n> '<a-semicolon>:native-picker-step ,j<ret>'
   map buffer prompt <down> '<a-semicolon>:native-picker-step ,j<ret>'
   map buffer prompt <c-p> '<a-semicolon>:native-picker-step ,k<ret>'
@@ -71,6 +76,17 @@ define-command -hidden native-picker-filter %{
       native-picker-freeze
       native-picker-event accept
     }
+}
+define-command -hidden native-picker-mark-active %{
+  evaluate-commands -draft -no-hooks %{
+    evaluate-commands %sh{
+      if [ "$kak_opt_native_picker_filtering" = true ] && [ "$kak_cursor_line" -le "$kak_opt_native_picker_rows" ]; then
+        printf '%s\n' 'execute-keys ,x' 'set-option buffer native_picker_active_row %val{timestamp} "%val{selection_desc}|NativePickerActiveRow"'
+      else
+        printf '%s\n' 'set-option buffer native_picker_active_row %val{timestamp}'
+      fi
+    }
+  }
 }
 define-command -hidden native-picker-accept %{
   native-picker-event accept

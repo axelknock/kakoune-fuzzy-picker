@@ -62,6 +62,9 @@ is excluded.
 | Preview | | `p` toggles a preview of the main selection, including unsaved changes in an open file |
 | Cancel | Escape, then Escape | Escape returns to the original buffer and selections |
 
+While the filter prompt is open, the active filename is highlighted separately from
+matching letters and selections.
+
 For example, filter to two matching files, press Escape, use `%` to select
 both rows, press `p` to read the preview, then press Enter to open both files.
 

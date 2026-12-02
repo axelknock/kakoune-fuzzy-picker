@@ -83,6 +83,12 @@ def run(kak, kakrc):
             assert get('%val{buffile}') == str(source), 'Space f must remain unbound'
             send('native-picker-files')
             wait_for(lambda: get('%opt{native_picker_status}').startswith('5 / 5'))
+            wait_for(lambda: '1.1,1.' in get('%opt{native_picker_active_row}'))
+            keys(b'\x0e')
+            wait_for(lambda: '2.1,2.' in get('%opt{native_picker_active_row}'))
+            keys(b'\x10')
+            wait_for(lambda: '1.1,1.' in get('%opt{native_picker_active_row}'))
+            print('PASS: active result row follows prompt navigation')
             send('execute-keys .hidden-marker')
             wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
             send('execute-keys <esc>; native-picker-cancel')

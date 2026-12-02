@@ -119,6 +119,7 @@ def start(args):
                 'set-option buffer native_picker_status Loading…',
                 "set-option window modelinefmt '%opt{native_picker_title} %opt{native_picker_status}'",
                 'add-highlighter buffer/picker-matches ranges native_picker_matches',
+                'add-highlighter buffer/picker-active-row ranges native_picker_active_row',
                 'add-highlighter buffer/picker-wrap wrap',
                 'add-highlighter buffer/picker-preview flag-lines Default native_picker_preview',
                 'add-highlighter buffer/picker-preview-right replace-ranges native_picker_preview_right',
@@ -234,6 +235,7 @@ set-option buffer native_picker_preview_right %val{{timestamp}}
 set-option buffer native_picker_revision {quote(revision)}
 set-option buffer native_picker_status {quote(status)}
 set-option buffer native_picker_matches %val{{timestamp}} {' '.join(quote(h) for h in highlights)}
+native-picker-mark-active
 '''
         if self.preview_enabled:
             commands += 'native-picker-refresh-preview\n'
