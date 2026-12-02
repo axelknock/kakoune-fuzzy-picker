@@ -59,7 +59,7 @@ is excluded.
 | Move | Ctrl-n / Ctrl-p or arrow keys | Kakoune motions and selections |
 | Open | Enter | Enter opens all selected files, with the main selection shown last |
 | Switch mode | Escape freezes the result list | `i` resumes filtering without moving your selection |
-| Preview | | `p` toggles a preview of the main selection, including unsaved changes in an open file |
+| Preview | | `p` toggles the main selection’s preview; `P` moves it between the side and bottom |
 | Cancel | Escape, then Escape | Escape returns to the original buffer and selections |
 
 While the filter prompt is open, the active filename is highlighted separately from
@@ -95,7 +95,11 @@ to try the setting.
 Set `native_picker_limit` to change how many matches appear (default 1000).
 Set `native_picker_preview_side` to `left` or `right`, and `native_picker_preview_width`
 to a percentage between 10 and 70. The scratch buffer renders the preview in
-a separate column so its text stays outside your selections.
+a separate column so its text stays outside your selections. In frozen
+results mode, press Shift-p (`P`) with a preview open to move it to the
+bottom half of the picker window; press it again to return to the configured
+side. The placement is only for this picker. Bottom preview rows do not
+count as results.
 
 Filenames must be valid UTF-8. If an included path contains invalid bytes,
 the picker rejects the entire listing and displays the offending path with

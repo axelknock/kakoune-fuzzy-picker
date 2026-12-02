@@ -20,6 +20,22 @@ import providers
 
 NUCLEO = Path(__file__).with_name('nucleo-helper-util')
 PREVIEW_COMMAND = 'native-picker-event preview'
+BOTTOM_NAV = 'hook -group native-picker-bottom buffer NormalKey [jk] %{ native-picker-skip-preview %val{hook_param} }'
+
+SELECTION = re.compile(r'(\d+)\.(\d+),(\d+)\.(\d+)')
+
+
+def result_line(line, after, size):
+    if line <= after:
+        return line
+    if line <= after + size:
+        return None
+    return line - size
+
+
+def physical_line(line, after, size):
+    return line if line <= after else line + size
+
 
 
 def fit_column(text, width):
@@ -133,6 +149,7 @@ def start(args):
                 "map buffer normal <ret> ':native-picker-accept<ret>'",
                 "map buffer normal <esc> ':native-picker-cancel<ret>'",
                 "map buffer normal p ':native-picker-toggle-preview<ret>'",
+                "map buffer normal P ':native-picker-event cycle-preview-placement<ret>'",
                 "hook -group native-picker buffer NormalIdle .* %{ native-picker-refresh-preview }",
                 "hook -group native-picker buffer WinResize .* %{ set-option buffer native_picker_preview_right %val{timestamp}; evaluate-commands -client %opt{native_picker_owner} %{ native-picker-refresh-preview } }",
                 "hook -once -group native-picker buffer BufClose .* %{ native-picker-event abandon }",
@@ -161,6 +178,7 @@ class Picker:
         self.preview_target = None
         self.preview_enabled = self.state['preview']
         self.preview_side = 'right'
+        self.preview_bottom = False
         self.preview_contents = None
         self.helper = None
 
@@ -173,7 +191,7 @@ class Picker:
         with tempfile.TemporaryDirectory(dir=self.root) as directory:
             call(self.state, commands, Path(directory))
 
-    def guarded(self, commands, *, epoch=None, revision=None, line=None):
+    def guarded(self, commands, *, epoch=None, revision=None, line=None, selection_state=None):
         checks = [f'[ "$kak_bufname" = {shlex.quote(self.state["name"])} ]']
         if epoch is not None:
             checks += ['[ "$kak_opt_native_picker_filtering" = true ]',
@@ -182,6 +200,10 @@ class Picker:
             checks += [f'[ "$kak_opt_native_picker_revision" = {shlex.quote(str(revision))} ]']
         if line is not None:
             checks += [f'[ "$kak_cursor_line" = {line} ]']
+        if selection_state is not None:
+            checks += [f'[ "$kak_selections_desc" = {shlex.quote(selection_state["selections"])} ]',
+                       f'[ "$kak_opt_native_picker_gap_after" = {selection_state["gap_after"]} ]',
+                       f'[ "$kak_opt_native_picker_gap_size" = {selection_state["gap_size"]} ]']
         with tempfile.TemporaryDirectory(dir=self.root) as directory:
             path = Path(directory) / 'commands'
             path.write_text(commands)
@@ -220,35 +242,29 @@ class Picker:
         rows = [self.entries[row['id']] for row in response['items']]
         self.revision += 1
         revision = str(self.revision)
-        text = '\n'.join(row['text'] for row in rows) + '\n'
-        contents = self.root / 'contents'
-        contents.write_text(text)
-        highlights = []
+        matches = []
         targets = ' '.join(quote(row["target"]) for row in rows)
         for number, (row, match) in enumerate(zip(rows, response['items']), 1):
             encoded = row['text'].encode()
             for start, end in match['ranges']:
                 last = len(encoded[:end].decode()[:-1].encode()) + 1
-                highlights.append(f'{number}.{start + 1},{number}.{last}|NativePickerMatch')
+                matches.append((number, start + 1, last))
         status = response.get('message') or (
             f'{len(rows)} / {response["total"]} matches · Ctrl+n/p: move · Enter: open · Esc: select'
         )
         self.snapshots[revision] = dict(rows=rows, query=self.query, status=status,
                                         valid=response['type'] == 'matches',
-                                        dataset_revision=self.dataset_revision)
-        commands = f'''evaluate-commands -draft -no-hooks -save-regs '"' %{{
-set-option buffer readonly false
-set-register '"' %file{{{contents}}}
-execute-keys '%R'
-set-option buffer readonly true
-}}
+                                        dataset_revision=self.dataset_revision, matches=matches)
+        commands = self.replace_rows(rows, matches)
+        commands += ('remove-hooks buffer native-picker-bottom\n'
+                     'try %{ add-highlighter buffer/picker-wrap wrap }\n')
+        commands += f'''
 select 1.1,1.1
 set-option buffer native_picker_rows {len(rows)}
 set-option buffer native_picker_preview %val{{timestamp}}
 set-option buffer native_picker_preview_right %val{{timestamp}}
 set-option buffer native_picker_revision {quote(revision)}
 set-option buffer native_picker_status {quote(status)}
-set-option buffer native_picker_matches %val{{timestamp}} {' '.join(quote(h) for h in highlights)}
 native-picker-mark-active
 set-option buffer native_picker_results {targets}
 '''
@@ -256,7 +272,143 @@ set-option buffer native_picker_results {targets}
             commands += 'native-picker-refresh-preview\n'
         self.guarded(commands, epoch=self.epoch)
 
+    def replace_rows(self, rows, matches, after=0, size=0):
+        lines = [row['text'] for row in rows]
+        lines[after:after] = [''] * size
+        contents = self.root / 'contents'
+        contents.write_text('\n'.join(lines) + '\n')
+        highlights = []
+        for row, start, end in matches:
+            line = physical_line(row, after, size)
+            highlights.append(quote(f'{line}.{start},{line}.{end}|NativePickerMatch'))
+        return f'''evaluate-commands -draft -no-hooks -save-regs '"' %{{
+set-option buffer readonly false
+set-register '"' %file{{{contents}}}
+execute-keys '%R'
+set-option buffer readonly true
+}}
+set-option buffer native_picker_gap_after {after}
+set-option buffer native_picker_gap_size {size}
+set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
+'''
+
+    def resize_preview_region(self, snapshot, event, after, size, top):
+        # Insert blank physical rows instead of overlaying real candidates. Keep
+        # the result revision/list unchanged and remap native selection endpoints.
+        old_after, old_size = event['gap_after'], event['gap_size']
+        if (old_after, old_size) == (after, size):
+            return ''
+        rows = snapshot['rows']
+        commands = self.replace_rows(rows, snapshot['matches'], after, size)
+
+        def map_coord(line, column):
+            line = int(line)
+            logical = result_line(line, old_after, old_size)
+            if logical is None and size:
+                line = after + min(line - old_after, size)
+            else:
+                logical = min(max(1, logical or old_after), max(len(rows), 1))
+                line = physical_line(logical, after, size)
+            return f'{line}.{column}'
+
+        selections = event['selections'].split()
+        if event['main'] in selections:
+            selections.remove(event['main'])
+            selections.insert(0, event['main'])
+        mapped = []
+        for desc in selections:
+            match = SELECTION.fullmatch(desc)
+            if match:
+                a, b, c, d = match.groups()
+                mapped.append(map_coord(a, b) + ',' + map_coord(c, d))
+        commands += 'select ' + ' '.join(mapped or ['1.1,1.1']) + '\n'
+        if size:
+            # With wrapping off each candidate takes one display row.
+            if not old_size:
+                commands += BOTTOM_NAV + '\n'
+                commands += 'try %{ remove-highlighter buffer/picker-wrap }\n'
+            commands += (f'evaluate-commands -draft -no-hooks %{{ select {top}.1,{top}.1; '
+                         'execute-keys vt }\n')
+        elif old_size:
+            commands += ('remove-hooks buffer native-picker-bottom\n'
+                         'try %{ add-highlighter buffer/picker-wrap wrap }\n')
+        return commands + 'native-picker-mark-active\n'
+
+    def preview_lines(self, snapshot, event, line, height):
+        revision, rows = event['revision'], snapshot.get('rows', [])
+        if line is not None and 1 <= line <= len(rows):
+            target = (revision, line, height)
+            if self.preview_contents is None or self.preview_contents[0] != target:
+                try:
+                    title, text = providers.preview(self.state, self.root, rows[line - 1],
+                                                    max_lines=max(1, height - 3))
+                except (OSError, RuntimeError) as error:
+                    title, text = 'Preview', str(error)
+                self.preview_contents = (target, title, text)
+            _, title, text = self.preview_contents
+            count = len(self.selected(event))
+            heading = f'Preview · main of {count}' if count > 1 else 'Preview'
+            return [heading, title, '', *text.splitlines()]
+        return ['Preview', 'No candidate on this row']
+
+    def show_bottom_preview(self, event):
+        revision, line = event['revision'], event['line']
+        snapshot = self.snapshots.get(revision)
+        if not snapshot:
+            return
+        height, width = event['height'], min(event['width'], event['text_width'])
+        if height < 6 or width < 24:
+            self.clear_preview(event)
+            return
+        upper = (height + 1) // 2
+        lower = height - upper
+        rows = len(snapshot['rows'])
+        old_after, old_size = event['gap_after'], event['gap_size']
+        top = result_line(event['top'] + 1, old_after, old_size) or max(1, old_after - upper + 1)
+        top = min(max(top, 1), max(1, rows))
+        active = result_line(line, old_after, old_size)
+        if active is not None and 1 <= active <= rows:
+            # If native navigation jumped into the portion beyond the old gap,
+            # scroll just far enough to keep the new candidate above the panel.
+            top = min(top, active)
+            top = max(top, active - upper + 1)
+        after = min(rows, top + upper - 1)
+        size = top + height - 1 - after
+        key = ('bottom', revision, active, top, height, width, old_after, old_size,
+               event['selections'])
+        if self.preview_target == key:
+            return
+        self.preview_target = key
+        content = self.preview_lines(snapshot, event, active, lower)
+        flags = []
+        for offset in range(lower):
+            value = content[offset] if offset < len(content) else ''
+            face = 'Information' if offset < 2 else 'Default'
+            markup = literal_markup(fit_column(value, width - 1))
+            flags.append(quote(display_spec(f'{top + upper + offset}.1+0', f'{{+F@{face}}}{markup}')))
+        commands = self.resize_preview_region(snapshot, event, after, size, top)
+        commands += ('set-option buffer native_picker_preview %val{timestamp}\n'
+                     'set-option buffer native_picker_preview_right %val{timestamp} '
+                     + ' '.join(flags))
+        self.guarded(commands, revision=revision, line=line, selection_state=event)
+
+    def clear_preview(self, event, refresh=False):
+        commands = ''
+        snapshot = self.snapshots.get(event['revision'])
+        if event['gap_size'] and snapshot:
+            commands = self.resize_preview_region(snapshot, event, 0, 0, 1)
+        commands += 'native-picker-clear-preview\n'
+        if refresh:
+            commands += 'native-picker-refresh-preview\n'
+        self.guarded(commands, revision=event['revision'], selection_state=event)
+
     def show_preview(self, event):
+        if self.preview_bottom:
+            self.show_bottom_preview(event)
+            return
+        if event['gap_size']:
+            self.clear_preview(event, refresh=True)
+            return
         revision, line = event['revision'], event['line']
         top = max(1, event['top'] + 1)
         side = 'left' if event['preview_side'] == 'left' else 'right'
@@ -268,8 +420,7 @@ set-option buffer native_picker_results {targets}
             return
         height = event['height']
         width = event['width'] if side == 'left' else min(event['width'], event['text_width'])
-        count = len(self.selected(event))
-        key = (revision, line, top, height, width, event['preview_width'], count, side)
+        key = (revision, line, top, height, width, event['preview_width'], len(self.selected(event)), side)
         if self.preview_target == key:
             return
         self.preview_target = key
@@ -278,19 +429,7 @@ set-option buffer native_picker_results {targets}
             self.guarded('native-picker-clear-preview', revision=revision)
             return
         column = min(width - 16, max(8, width * max(10, min(70, event['preview_width'])) // 100))
-        if 1 <= line <= len(rows):
-            target = (revision, line, height)
-            if self.preview_contents is None or self.preview_contents[0] != target:
-                try:
-                    title, text = providers.preview(self.state, self.root, rows[line - 1], max_lines=max(1, height - 3))
-                except (OSError, RuntimeError) as error:
-                    title, text = 'Preview', str(error)
-                self.preview_contents = (target, title, text)
-            _, title, text = self.preview_contents
-            heading = f'Preview · main of {count}' if count > 1 else 'Preview'
-            content = [heading, title, '', *text.splitlines()]
-        else:
-            content = ['Preview', 'No candidate on this row']
+        content = self.preview_lines(self.snapshots.get(revision, {}), event, line, height)
         flags = []
         for offset in range(height):
             value = content[offset] if offset < len(content) else ''
@@ -314,13 +453,20 @@ set-option buffer native_picker_results {targets}
     def selected(self, event):
         rows = self.snapshots.get(event['revision'], {}).get('rows', [])
         indices = set()
-        for first, last in re.findall(r'(\d+)\.\d+,(\d+)\.\d+', event['selections']):
-            indices.update(range(min(int(first), int(last)), max(int(first), int(last)) + 1))
-        indices = sorted(i for i in indices if 1 <= i <= len(rows))
+        after, size = event['gap_after'], event['gap_size']
+        for match in SELECTION.finditer(event['selections']):
+            first, _, last, _ = map(int, match.groups())
+            # Bound iteration to candidate rows plus the preview-only gap.
+            for physical in range(max(1, min(first, last)), min(max(first, last), len(rows) + size) + 1):
+                logical = result_line(physical, after, size)
+                if logical is not None and 1 <= logical <= len(rows):
+                    indices.add(logical)
+        indices = sorted(indices)
         # Open the main selection last so it becomes the visible target.
-        if event['line'] in indices:
-            indices.remove(event['line'])
-            indices.append(event['line'])
+        main = result_line(event['line'], after, size)
+        if main in indices:
+            indices.remove(main)
+            indices.append(main)
         return [rows[i - 1] for i in indices]
 
     def finish(self, entries=None, restore=True):
@@ -363,7 +509,7 @@ set-option buffer native_picker_results {targets}
                 self.guarded(f"set-option buffer native_picker_status {quote(shown['status'])}",
                              epoch=self.epoch)
                 return
-            if self.preview_target is not None:
+            if self.preview_target is not None and not event['gap_size']:
                 self.guarded('native-picker-clear-preview')
             self.preview_target = None
             self.query_ready = False
@@ -398,7 +544,12 @@ set-option buffer native_picker_results {targets}
             if self.preview_enabled:
                 self.show_preview(event)
             else:
-                self.guarded('native-picker-clear-preview')
+                self.clear_preview(event)
+        elif action == 'cycle-preview-placement' and self.preview_enabled:
+            self.preview_bottom = not self.preview_bottom
+            self.preview_target = None
+            self.preview_contents = None
+            self.clear_preview(event, refresh=True)
         elif action == 'preview' and self.preview_enabled:
             self.show_preview(event)
 

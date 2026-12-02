@@ -93,6 +93,11 @@ def run(kak, kakrc):
             wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
             keys('p')
             wait_for(lambda: 'SCRATCH_MARKER' in visible())
+            before = get('%val{selections_desc}')
+            keys('P')
+            wait_for(lambda: int(get('%opt{native_picker_gap_size}')) > 0)
+            wait_for(lambda: 'SCRATCH_MARKER' in visible())
+            assert get('%val{selections_desc}') == before
             keys('<ret>')
             wait_for(lambda: get('%val{bufname}') == scratch)
 

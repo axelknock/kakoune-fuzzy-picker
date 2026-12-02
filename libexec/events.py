@@ -6,9 +6,10 @@ import sys
 
 
 def event(args):
-    path, client, action, epoch, query, revision, selections, line, window_range, height, width, preview_width, preview_side = args
+    path, client, action, epoch, query, revision, selections, line, window_range, height, width, preview_width, preview_side, main, gap_after, gap_size = args
     message = dict(client=client, action=action, epoch=int(epoch), query=query,
-                   revision=revision, selections=selections, line=int(line), top=int((window_range or '0').split()[0]),
+                   revision=revision, selections=selections, main=main, gap_after=int(gap_after),
+                   gap_size=int(gap_size), line=int(line), window_range=window_range, top=int((window_range or '0').split()[0]),
                    text_width=int(window_range.split()[3]) if window_range else 0, preview_side=preview_side,
                    height=int(height or 0), width=int(width or 0), preview_width=int(preview_width))
     with socket.socket(socket.AF_UNIX) as connection:

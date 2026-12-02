@@ -233,6 +233,53 @@ def run(kak, kakrc):
             send('native-picker-cancel')
             wait_for(lambda: get('%val{buffile}') == str(source))
             print('PASS: file preview default, per-instance toggle, reopen, and origin-buffer override')
+            send('unset-option buffer native_picker_preview_on_start')
+            resize(14, 100)
+            wait_for(lambda: get('%val{window_height}') == '14')
+            open_picker('scroll-')
+            wait_for(lambda: get('%opt{native_picker_status}').startswith('40 / 40'))
+            move('<esc>')
+            wait_for(lambda: 'SCROLL_PREVIEW' in visible())
+            first_selection = get('%val{selections_desc} %val{selection_desc}')
+            move('P')
+            wait_for(lambda: int(get('%opt{native_picker_gap_size}')) >= 7)
+            assert get('%val{selections_desc} %val{selection_desc}') == first_selection
+
+            def bottom_row():
+                draw = [event for event in events if event['method'] == 'draw'][-1]
+                for index, row in enumerate(draw['params'][0]):
+                    if 'Preview' in ''.join(atom['contents'] for atom in row):
+                        return index
+                return -1
+
+            wait_for(lambda: bottom_row() == 7)
+            move('7j')
+            wait_for(lambda: int(get('%val{window_range}').split()[0]) > 0)
+            wait_for(lambda: bottom_row() == 7)
+            resize(18, 100)
+            wait_for(lambda: get('%val{window_height}') == '18')
+            wait_for(lambda: bottom_row() == 9)
+            after = int(get('%opt{native_picker_gap_after}'))
+            size = int(get('%opt{native_picker_gap_size}'))
+            cursor = int(get('%val{cursor_line}'))
+            logical = cursor - size if cursor > after + size else cursor
+            move('P')
+            wait_for(lambda: get('%opt{native_picker_gap_size}') == '0')
+            assert int(get('%val{cursor_line}')) == logical
+            move('P')
+            wait_for(lambda: bottom_row() == 9)
+            after = int(get('%opt{native_picker_gap_after}'))
+            send(f'select {after + 1}.1,{after + 1}.1')
+            picker = get('%val{bufname}')
+            move('<ret>')
+            time.sleep(0.15)
+            assert get('%val{bufname}') == picker, 'Preview-only row must not open a candidate'
+            move('p')
+            wait_for(lambda: get('%opt{native_picker_gap_size}') == '0')
+            wait_for(lambda: 'SCROLL_PREVIEW' not in visible())
+            send('native-picker-cancel')
+            wait_for(lambda: get('%val{buffile}') == str(source))
+            print('PASS: bottom preview layout, scrolling, resizing, safe rows, and placement toggle')
             print('PASS: live main-selection preview, separate display column, multiple selections, resizing, filtering, and closing')
         except Exception:
             if process.poll() is not None:

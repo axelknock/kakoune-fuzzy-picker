@@ -2,6 +2,8 @@ declare-option -hidden str native_picker_libexec %sh{ printf '%s/libexec' "$(dir
 declare-option -docstring 'Show the preview when a file or buffer picker opens' bool native_picker_preview_on_start false
 declare-option -docstring 'Preview side: right or left' str native_picker_preview_side right
 declare-option -hidden range-specs native_picker_preview_right
+declare-option -hidden int native_picker_gap_after 0
+declare-option -hidden int native_picker_gap_size 0
 declare-option -hidden line-specs native_picker_preview
 declare-option -hidden int native_picker_rows 0
 declare-option -docstring 'File paths or buffer names for displayed picker results in order' str-list native_picker_results
@@ -36,7 +38,7 @@ define-command -hidden -params 1..2 native-picker-start %{
 }
 define-command -hidden -params 1 native-picker-event %{
   evaluate-commands %sh{
-    "$kak_opt_native_picker_libexec/picker" event "$kak_opt_native_picker_socket" "$kak_client" "$1" "$kak_opt_native_picker_epoch" "$kak_opt_native_picker_query" "$kak_opt_native_picker_revision" "$kak_selections_desc" "$kak_cursor_line" "$kak_window_range" "$kak_window_height" "$kak_window_width" "$kak_opt_native_picker_preview_width" "$kak_opt_native_picker_preview_side"
+    "$kak_opt_native_picker_libexec/picker" event "$kak_opt_native_picker_socket" "$kak_client" "$1" "$kak_opt_native_picker_epoch" "$kak_opt_native_picker_query" "$kak_opt_native_picker_revision" "$kak_selections_desc" "$kak_cursor_line" "$kak_window_range" "$kak_window_height" "$kak_window_width" "$kak_opt_native_picker_preview_width" "$kak_opt_native_picker_preview_side" "$kak_selection_desc" "$kak_opt_native_picker_gap_after" "$kak_opt_native_picker_gap_size"
   }
 }
 define-command -hidden -params 1 native-picker-query %{
@@ -59,13 +61,14 @@ define-command -hidden -params 1 native-picker-step %{
     execute-keys %arg{1}
     set-option buffer native_picker_target %sh{
       row=$kak_cursor_line
-      rows=$kak_opt_native_picker_rows
+      rows=$((kak_opt_native_picker_rows + kak_opt_native_picker_gap_size))
       [ "$rows" -gt 0 ] || rows=1
       [ "$row" -le "$rows" ] || row=$rows
       printf '%s.1,%s.1' "$row" "$row"
     }
   }
   select %opt{native_picker_target}
+  native-picker-skip-preview %arg{1}
   native-picker-mark-active
   native-picker-refresh-preview
 }
@@ -88,7 +91,11 @@ define-command -hidden native-picker-filter %{
 define-command -hidden native-picker-mark-active %{
   evaluate-commands -draft -no-hooks %{
     evaluate-commands %sh{
-      if [ "$kak_opt_native_picker_filtering" = true ] && [ "$kak_cursor_line" -le "$kak_opt_native_picker_rows" ]; then
+      after=$kak_opt_native_picker_gap_after
+      end=$((after + kak_opt_native_picker_gap_size))
+      if [ "$kak_opt_native_picker_filtering" = true ] &&
+         [ "$kak_cursor_line" -le "$((kak_opt_native_picker_rows + kak_opt_native_picker_gap_size))" ] &&
+         { [ "$kak_cursor_line" -le "$after" ] || [ "$kak_cursor_line" -gt "$end" ]; }; then
         printf '%s\n' 'execute-keys ,x' 'set-option buffer native_picker_active_row %val{timestamp} "%val{selection_desc}|NativePickerActiveRow"'
       else
         printf '%s\n' 'set-option buffer native_picker_active_row %val{timestamp}'
@@ -103,6 +110,28 @@ define-command -hidden native-picker-cancel %{
   set-option buffer native_picker_filtering false
   set-option -add buffer native_picker_epoch 1
   native-picker-event cancel
+}
+define-command -hidden -params 1 native-picker-skip-preview %{
+  evaluate-commands %sh{
+    after=$kak_opt_native_picker_gap_after
+    end=$((after + kak_opt_native_picker_gap_size))
+    if [ "$kak_cursor_line" -gt "$after" ] && [ "$kak_cursor_line" -le "$end" ]; then
+      if [ "$1" = j ] || [ "$1" = ,j ]; then
+        row=$((kak_cursor_line + kak_opt_native_picker_gap_size))
+        last=$((kak_opt_native_picker_rows + kak_opt_native_picker_gap_size))
+        [ "$row" -le "$last" ] || row=$last
+        [ "$row" -gt "$end" ] || row=$after
+      elif [ "$after" -gt 0 ]; then
+        row=$((kak_cursor_line - kak_opt_native_picker_gap_size))
+        [ "$row" -gt 0 ] || row=1
+      elif [ "$kak_opt_native_picker_rows" -gt 0 ]; then
+        row=$((end + 1))
+      else
+        exit 0
+      fi
+      [ "$row" -gt 0 ] && printf 'select %s.1,%s.1\n' "$row" "$row"
+    fi
+  }
 }
 define-command -hidden native-picker-toggle-preview %{
   native-picker-event toggle-preview
