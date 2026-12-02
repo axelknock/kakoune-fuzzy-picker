@@ -41,7 +41,7 @@ def collect_files(project):
             name = raw.decode('utf-8')
         except UnicodeDecodeError as error:
             raise RuntimeError(f'filename is not valid UTF-8: {raw!r}') from error
-        entries.append(dict(id=name, text=display(name), target=str(Path(project) / name)))
+        entries.append(dict(id=name, match_text=name, text=display(name), target=str(Path(project) / name)))
     return entries
 
 
@@ -65,7 +65,7 @@ def collect_buffers(state, root):
     entries = {}
     for name, filetype in zip(fields[::2], fields[1::2]):
         if name and filetype != 'native-picker':
-            entries[name] = dict(id=name, text=display(name), target=name)
+            entries[name] = dict(id=name, match_text=name, text=display(name), target=name)
     return sorted(entries.values(), key=lambda entry: entry['target'] != state['origin'])
 
 

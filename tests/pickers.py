@@ -138,6 +138,12 @@ def run(kak, kakrc):
             wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
             keys(b'\x15#')
             wait_for(lambda: get('%opt{native_picker_status}').startswith('5 / 5'))
+            keys(b'\x15' + rb'\t\x01#')
+            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
+            assert result_paths() == [str(files[1])]
+            keys(b'\x15#')
+            wait_for(lambda: get('%opt{native_picker_status}').startswith('5 / 5'))
+            print('PASS: regex matches raw name characters rather than display escapes')
             print('PASS: active row, trailing prompt cursor, composed filtering, invalid-pattern recovery, and prompt roundtrip')
             send('execute-keys .hidden-marker')
             wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))

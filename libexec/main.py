@@ -42,6 +42,25 @@ def physical_line(line, after, size):
 
 
 
+def displayed_ranges(row, ranges):
+    """Translate matcher UTF-8 offsets into Kakoune's escaped display columns."""
+    raw, text = row['match_text'], row['text']
+    if not ranges:
+        return
+    if raw != text:
+        offsets = {0: 0}
+        source = rendered = 0
+        for character in raw:
+            source += len(character.encode())
+            rendered += len(providers.display(character).encode())
+            offsets[source] = rendered
+        ranges = [(offsets[start], offsets[end]) for start, end in ranges]
+    encoded = text.encode()
+    for start, end in ranges:
+        # Kakoune's inclusive end column points at the last character's start.
+        yield start + 1, len(encoded[:end].decode()[:-1].encode()) + 1
+
+
 def fit_column(text, width):
     from wcwidth import wcwidth, wcswidth
 
@@ -252,10 +271,8 @@ class Picker:
         matches = []
         targets = ' '.join(quote(row["target"]) for row in rows)
         for number, (row, match) in enumerate(zip(rows, response['items']), 1):
-            encoded = row['text'].encode()
-            for start, end in match['ranges']:
-                last = len(encoded[:end].decode()[:-1].encode()) + 1
-                matches.append((number, start + 1, last))
+            for start, end in displayed_ranges(row, match['ranges']):
+                matches.append((number, start, end))
         status = response.get('message') or (
             f'{len(rows)} / {response["total"]} matches · Ctrl+n/p: move · Enter: {self.definition["default"]} · Esc: select'
         )
@@ -622,7 +639,7 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
                     self.loaded = True
                     self.dataset_revision += 1
                     self.entries = {entry['id']: entry for entry in entries}
-                    self.write(dict(op='replace', items=[dict(id=e['id'], text=e['text']) for e in entries]))
+                    self.write(dict(op='replace', items=[dict(id=e['id'], text=e['match_text']) for e in entries]))
                     if self.filtering:
                         self.request_query()
                 elif kind == 'matches':

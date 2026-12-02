@@ -21,7 +21,8 @@ def run(kak, plugin):
             path = root / key.lower()
             path.mkdir(mode=0o700)
             env[key] = str(path)
-        subprocess.run([sys.executable, '-B', tests / 'action_snapshot.py'], env=env, check=True)
+        for test in ('action_snapshot.py', 'highlights.py'):
+            subprocess.run([sys.executable, '-B', tests / test], env=env, check=True)
         for test in ('pickers.py', 'previews.py', 'buffers.py'):
             subprocess.run([sys.executable, '-B', tests / test, kak, rc], env=env, check=True)
         if plugin != '--autoload':
