@@ -1,7 +1,5 @@
 # Third-party notices
 
-The MIT license in this project covers the Kakoune plugin, Python controller, tests, and Rust wrapper. The exact dependency versions and source checksums for the matcher are in `matcher/Cargo.lock`. The installed notices are under `share/doc/kakoune-native-picker`.
-
 | Component | Upstream license | Included notice |
 | --- | --- | --- |
 | nucleo-matcher 0.3.1 | Mozilla Public License 2.0 | [MPL-2.0](licenses/nucleo-matcher.txt) |
@@ -10,6 +8,12 @@ The MIT license in this project covers the Kakoune plugin, Python controller, te
 | memchr | Unlicense or MIT | [MIT](licenses/memchr.txt) |
 | zmij | MIT | [MIT](licenses/zmij.txt) |
 
-The helper links the unmodified `nucleo-matcher` crate by Pascal Kuthe and contributors. Its exact source is available as the [0.3.1 source archive](https://static.crates.io/crates/nucleo-matcher/nucleo-matcher-0.3.1.crate), under the MPL-2.0. [Upstream project](https://github.com/helix-editor/nucleo).
+The helper links the unmodified `nucleo-matcher` crate by Pascal Kuthe
+and contributors. Its exact source is available as the [0.3.1 source
+archive](https://static.crates.io/crates/nucleo-matcher/nucleo-matcher-0.3.1.crate),
+under the MPL-2.0. [Upstream project](https://github.com/helix-editor/nucleo).
 
-Kakoune, Python, ripgrep, Git, and the Python wcwidth package are external runtime tools. The `wcwidth` implementation by Jeff Quast includes a notice for Markus Kuhn's original implementation. [Upstream wcwidth license](https://github.com/jquast/wcwidth/blob/master/LICENSE).
+Kakoune, Python, ripgrep, Git, and the Python wcwidth package are external
+runtime tools. The `wcwidth` implementation by Jeff Quast includes a notice
+for Markus Kuhn's original implementation. [Upstream wcwidth
+license](https://github.com/jquast/wcwidth/blob/master/LICENSE).
