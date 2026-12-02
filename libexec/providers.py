@@ -80,22 +80,42 @@ def collect(state, root):
     return SOURCES[state['definition']['source']][1](state, root)
 
 
+PREVIEW_MAX_ROWS = 128
+PREVIEW_TEXT_WIDTH = 100
+# UTF-8 requires at most four bytes per displayed code point.
+PREVIEW_ROW_BYTES = PREVIEW_TEXT_WIDTH * 4
+
+
+def live_preview_rows(state, directory, name, count):
+    commands = directory / 'rows.kak'
+    # Select a short byte range on each requested line, not the entire buffer.
+    # A column beyond the end of its line clamps to that line's newline.
+    snapshots = [directory / f'row-{line}' for line in range(1, count + 1)]
+    commands.write_text(''.join(
+        f'select {line}.1,{line}.{PREVIEW_ROW_BYTES}; '
+        f'echo -to-file {quote(snapshot)} -- %val{{selection}}\n'
+        for line, snapshot in enumerate(snapshots, 1)), encoding='utf-8')
+    # Kakoune stops at the actual line count so it never repeats the last row.
+    call(state, f'evaluate-commands -no-hooks -draft -buffer {quote(name)} '
+         f'%{{ evaluate-commands %sh{{ head -n "$kak_buf_line_count" < '
+         f'{shlex.quote(str(commands))} }} }}', directory)
+    return [snapshot.read_bytes()[:PREVIEW_ROW_BYTES].rstrip(b'\r\n')
+            .decode('utf-8', errors='replace') for snapshot in snapshots if snapshot.exists()]
+
+
 def preview(state, root, entry, max_lines):
     strategy = state['definition']['preview']
     name = entry['target']
+    max_lines = max(1, min(PREVIEW_MAX_ROWS, max_lines))
     with tempfile.TemporaryDirectory(dir=root) as directory:
         directory = Path(directory)
-        snapshot = directory / 'contents'
         try:
-            call(state, f'evaluate-commands -no-hooks -draft -buffer {quote(name)} '
-                 f"%{{ execute-keys '%'; echo -to-file {quote(snapshot)} -- %val{{selection}} }}", directory)
-            text = snapshot.read_text(errors='replace')
+            lines = live_preview_rows(state, directory, name, max_lines)
         except RuntimeError as error:
             if strategy == 'buffer':
                 raise RuntimeError(f'Buffer is no longer available: {display(name)}') from error
             with open(name, encoding='utf-8', errors='replace') as stream:
-                text = stream.read(1024 * 1024)
-    lines = text.splitlines()[:max_lines]
-    excerpt = '\n'.join(f'  {number:4} {display(line)[:100]}' for number, line in enumerate(lines, 1))
-    label = strategy
-    return display(name), excerpt or f'(empty {label})'
+                lines = stream.read(1024 * 1024).splitlines()[:max_lines]
+    excerpt = '\n'.join(f'  {number:4} {display(line)[:PREVIEW_TEXT_WIDTH]}'
+                        for number, line in enumerate(lines, 1))
+    return display(name), excerpt or f'(empty {strategy})'

@@ -69,6 +69,23 @@ def run(kak, kakrc):
 
         try:
             wait_for(ready.exists)
+            # Check the editor-side transfer, not just the final UI clipping.
+            sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'libexec'))
+            from providers import PREVIEW_ROW_BYTES, live_preview_rows
+
+            fixture = root / 'bounded.fixture'
+            fixture.write_text('🌴' * 4096 + '\n\nthird\nfourth\n', encoding='utf-8')
+            send(f'edit {quote(fixture)}; buffer {quote(source)}')
+            bounded = root / 'bounded'
+            bounded.mkdir()
+            rows = live_preview_rows(dict(client='picker', session=session),
+                                     bounded, str(fixture), 3)
+            assert rows == ['🌴' * (PREVIEW_ROW_BYTES // 4), '', 'third'], rows
+            assert len(list(bounded.glob('row-*'))) == 3
+            assert (bounded / 'row-1').stat().st_size <= PREVIEW_ROW_BYTES + 1
+            send(f'delete-buffer -- {quote(fixture)}')
+            fixture.unlink()
+            print('PASS: live preview transfers only the requested bounded rows')
             resize(30, 120)
             wait_for(lambda: get('%val{window_width}') == '120')
             send('face global StatusLine rgb:123456,default')
