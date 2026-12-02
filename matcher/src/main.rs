@@ -29,17 +29,21 @@ Requests:
 Item identifiers are unique strings. replace and append validate the whole
 batch before modifying the list. Each successful update increments revision.
 Query identifiers can be any JSON value. limit defaults to 1000; paths to false.
-Matching uses smart case, normalization, and Nucleo's extended pattern syntax.
+Matching defaults to Nucleo smart case, normalization, and extended pattern syntax.
+An optional regex before the first unescaped # filters using Rust regex.
+The remainder is scored by Nucleo; an empty prefix or no delimiter is fuzzy
+only. An invalid regex produces a query-error with the query id and revision.
 Equal scores retain insertion order. An empty query matches all items.
 
 Responses:
   {"type":"updated","revision":1,"count":1}
   {"type":"matches","id":1,"revision":1,"total":1,"items":[
     {"id":"a","score":100,"ranges":[[4,5],[5,6],[6,7],[7,8]]}]}
+  {"type":"query-error","id":1,"revision":1,"total":0,"items":[],"message":"..."}
   {"type":"error","message":"..."}
 
 ranges are zero-based UTF-8 (Unicode Transformation Format, 8-bit) byte ranges,
-with exclusive ends, in the original item text. Matching a grapheme highlights
+with exclusive ends, in the original item text. A fuzzy match highlights
 the entire grapheme. total counts all matches, before the limit is applied.
 Queries supersede older pending queries. Item updates rerun the latest query.
 Consumers must check both the query identifier and revision before displaying
@@ -107,6 +111,26 @@ fn update(items: &mut Vec<Item>, batch: Vec<InputItem>, replace: bool) -> Result
     Ok(())
 }
 
+/// Split at the first # not preceded by an odd number of backslashes.
+fn split_query(input: &str) -> (Option<String>, &str) {
+    let mut escaped = false;
+    for (index, ch) in input.char_indices() {
+        match ch {
+            '#' if !escaped => {
+                let filter = (index > 0).then(|| input[..index].replace(r"\#", "#"));
+                return (filter, input[index + 1..].trim_start());
+            }
+            '\\' => {
+                escaped = !escaped;
+                continue;
+            }
+            _ => {}
+        }
+        escaped = false;
+    }
+    (None, input)
+}
+
 fn matches(
     items: &[Item],
     query: &Query,
@@ -114,17 +138,35 @@ fn matches(
     latest: &AtomicU64,
     revision: u64,
 ) -> Option<Value> {
+    let (filter, fuzzy) = split_query(&query.query);
+    let regex = match filter.as_deref().map(regex::Regex::new).transpose() {
+        Ok(pattern) => pattern,
+        Err(error) => {
+            let error = error.to_string();
+            let detail = error.lines().last().unwrap_or_default();
+            return Some(json!({
+                "type":"query-error", "id":query.id, "revision":revision,
+                "total":0, "items":[], "message":format!("Invalid regex: {detail}")
+            }));
+        }
+    };
     let config = if query.paths {
         Config::DEFAULT.match_paths()
     } else {
         Config::DEFAULT
     };
     let mut matcher = Matcher::new(config);
-    let pattern = Pattern::parse(&query.query, CaseMatching::Smart, Normalization::Smart);
+    let pattern = Pattern::parse(fuzzy, CaseMatching::Smart, Normalization::Smart);
     let mut ranked = Vec::new();
     for (index, item) in items.iter().enumerate() {
         if index % 256 == 0 && latest.load(Ordering::Relaxed) != epoch {
             return None;
+        }
+        if regex
+            .as_ref()
+            .is_some_and(|filter| !filter.is_match(&item.text))
+        {
+            continue;
         }
         if let Some(score) = pattern.score(item.haystack.slice(..), &mut matcher) {
             ranked.push((index, score));
@@ -143,13 +185,23 @@ fn matches(
         indices.sort_unstable();
         indices.dedup();
         let graphemes: Vec<_> = item.text.grapheme_indices(true).collect();
-        let ranges: Vec<_> = indices
+        let mut ranges: Vec<_> = indices
             .into_iter()
             .map(|i| {
                 let (start, text) = graphemes[i as usize];
                 [start, start + text.len()]
             })
             .collect();
+        if fuzzy.is_empty() {
+            if let Some(filter) = &regex {
+                ranges.extend(
+                    filter
+                        .find_iter(&item.text)
+                        .filter(|m| !m.is_empty())
+                        .map(|m| [m.start(), m.end()]),
+                );
+            }
+        }
         results.push(json!({"id": item.id, "score": score, "ranges": ranges}));
     }
     Some(
@@ -267,6 +319,99 @@ mod tests {
         let result = matches(&items, &query, 0, &AtomicU64::new(0), 3).unwrap();
         assert_eq!(result["items"][0]["ranges"][3], json!([3, 6]));
     }
+    #[test]
+    fn pound_separator_keeps_paths_and_parses_escape_parity() {
+        for fuzzy in [
+            "parser",
+            "src/parser",
+            "/home/path",
+            "//server/share",
+            "/old/format",
+            r"a\#b",
+        ] {
+            assert_eq!(split_query(fuzzy), (None, fuzzy));
+        }
+        assert_eq!(split_query("#parser"), (None, "parser"));
+        assert_eq!(split_query("#/home/path"), (None, "/home/path"));
+        assert_eq!(split_query("#a#b"), (None, "a#b"));
+        assert_eq!(
+            split_query(r"^src/.*\.rs$# parser"),
+            (Some(r"^src/.*\.rs$".into()), "parser")
+        );
+        assert_eq!(split_query(r"^a\#b#c#d"), (Some("^a#b".into()), "c#d"));
+        assert_eq!(split_query(r"x\\#parser"), (Some(r"x\\".into()), "parser"));
+        assert_eq!(
+            split_query(r"x\\\#y#parser"),
+            (Some(r"x\\#y".into()), "parser")
+        );
+    }
+
+    #[test]
+    fn regex_filters_before_fuzzy_ranking_and_results_limit() {
+        let mut items = Vec::new();
+        update(
+            &mut items,
+            vec![
+                item("a", "parser.txt"),
+                item("b", "p_x_a_x_r_x_s_x_e_x_r.rs"),
+                item("c", "parser.rs"),
+                item("d", "main.rs"),
+            ],
+            true,
+        )
+        .unwrap();
+        let query = Query {
+            id: json!(7),
+            query: r"\.rs$# parser".into(),
+            limit: 1,
+            paths: true,
+        };
+        let result = matches(&items, &query, 0, &AtomicU64::new(0), 3).unwrap();
+        assert_eq!(result["total"], 2);
+        assert_eq!(result["items"][0]["id"], "c");
+        assert_eq!(result["items"][0]["ranges"].as_array().unwrap().len(), 6);
+    }
+
+    #[test]
+    fn regex_queries_preserve_byte_ranges_and_report_recoverable_errors() {
+        let mut items = Vec::new();
+        update(
+            &mut items,
+            vec![
+                item("a", "β.rs"),
+                item("b", "a.txt"),
+                item("c", "src/has#mark.rs"),
+            ],
+            true,
+        )
+        .unwrap();
+        let query = Query {
+            id: json!(7),
+            query: r"β\.rs$#".into(),
+            limit: 10,
+            paths: true,
+        };
+        let result = matches(&items, &query, 0, &AtomicU64::new(0), 3).unwrap();
+        assert_eq!(result["items"][0]["id"], "a");
+        assert_eq!(result["items"][0]["ranges"], json!([[0, 5]]));
+        assert_eq!(result["total"], 1);
+        let escaped = Query {
+            query: r"^src/has\#mark\.rs$#".into(),
+            ..query.clone()
+        };
+        let result = matches(&items, &escaped, 0, &AtomicU64::new(0), 3).unwrap();
+        assert_eq!(result["total"], 1);
+        assert_eq!(result["items"][0]["id"], "c");
+        let query = Query {
+            query: "[#".into(),
+            ..query
+        };
+        let error = matches(&items, &query, 0, &AtomicU64::new(0), 3).unwrap();
+        assert_eq!(error["type"], "query-error");
+        assert_eq!(error["id"], 7);
+        assert_eq!(error["revision"], 3);
+    }
+
     #[test]
     fn updates_are_atomic_and_queries_cancellable() {
         let mut items = Vec::new();

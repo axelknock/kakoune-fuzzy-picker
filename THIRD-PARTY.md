@@ -4,6 +4,8 @@
 | --- | --- | --- |
 | nucleo-matcher 0.3.1 | Mozilla Public License 2.0 | [MPL-2.0](licenses/nucleo-matcher.txt) |
 | itoa, proc-macro2, quote, serde, serde_core, serde_derive, serde_json, syn, unicode-segmentation | MIT or Apache-2.0 | MIT notice for each crate in `licenses/` |
+| aho-corasick | Unlicense or MIT | [MIT](licenses/aho-corasick.txt) |
+| regex, regex-automata, regex-syntax | MIT or Apache-2.0 | MIT notices in `licenses/` |
 | unicode-ident | (MIT or Apache-2.0) and Unicode-3.0 | [MIT](licenses/unicode-ident.txt) and [Unicode](licenses/Unicode-3.0.txt) |
 | memchr | Unlicense or MIT | [MIT](licenses/memchr.txt) |
 | zmij | MIT | [MIT](licenses/zmij.txt) |

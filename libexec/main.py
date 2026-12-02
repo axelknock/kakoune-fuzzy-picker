@@ -114,7 +114,7 @@ def start(args):
                 'set-option buffer readonly true', 'set-option window autocomplete %{}',
                 f'set-option buffer native_picker_socket {quote(root / "socket")}',
                 f'set-option buffer native_picker_owner {quote(client)}',
-                'set-option buffer native_picker_query %{}',
+                'set-option buffer native_picker_query %{#}',
                 "set-option buffer native_picker_title 'Files> '",
                 'set-option buffer native_picker_status Loading…',
                 "set-option window modelinefmt '%opt{native_picker_title} %opt{native_picker_status}'",
@@ -140,7 +140,8 @@ class Picker:
         self.state = json.loads((root / 'state').read_text())
         self.incoming = queue.Queue()
         self.epoch = 0
-        self.query = ''
+        self.query = '#'
+        self.query_ready = False
         self.filtering = False
         self.alive = True
         self.loaded = False
@@ -221,7 +222,9 @@ class Picker:
             for start, end in match['ranges']:
                 last = len(encoded[:end].decode()[:-1].encode()) + 1
                 highlights.append(f'{number}.{start + 1},{number}.{last}|NativePickerMatch')
-        status = f'{len(rows)} / {response["total"]} matches · Ctrl+n/p: move · Enter: open · Esc: select'
+        status = response.get('message') or (
+            f'{len(rows)} / {response["total"]} matches · Ctrl+n/p: move · Enter: open · Esc: select'
+        )
         commands = f'''evaluate-commands -draft -no-hooks -save-regs '"' %{{
 set-option buffer readonly false
 set-register '"' %file{{{contents}}}
@@ -323,6 +326,10 @@ native-picker-mark-active
         self.rpc('\n'.join(commands))
         self.alive = False
 
+    def has_unready_filter(self):
+        return (not self.query_ready and not self.query.startswith('#')
+                and re.search(r'(?<!\\)(?:\\\\)*#', self.query) is not None)
+
     def handle(self, event):
         if event['client'] != self.state['client']:
             return
@@ -333,6 +340,7 @@ native-picker-mark-active
             self.preview_target = None
             self.filtering = True
             self.epoch, self.query = event['epoch'], event['query']
+            self.query_ready = False
             self.snapshots = {key: rows for key, rows in self.snapshots.items() if key == event['revision']}
             if not self.load_started:
                 self.load_started = True
@@ -348,7 +356,7 @@ native-picker-mark-active
             entries = self.selected(event)
             if self.failure:
                 self.guarded(f'info -title "File picker failed" -- {quote(self.failure)}')
-            elif entries:
+            elif entries and not self.has_unready_filter():
                 self.finish(entries, restore=False)
             else:
                 self.guarded("echo -markup '{Information}No result selected; press i to filter'")
@@ -408,8 +416,9 @@ native-picker-mark-active
                     if self.filtering:
                         self.request_query()
                 elif kind == 'matches':
-                    if (value['type'] == 'matches' and value['id'] == self.epoch
+                    if (value['type'] in ('matches', 'query-error') and value['id'] == self.epoch
                             and value['revision'] == self.dataset_revision and self.filtering):
+                        self.query_ready = value['type'] == 'matches'
                         self.render(value)
                     elif value['type'] == 'error':
                         self.incoming.put(('error', value['message']))

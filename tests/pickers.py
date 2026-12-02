@@ -88,7 +88,28 @@ def run(kak, kakrc):
             wait_for(lambda: '2.1,2.' in get('%opt{native_picker_active_row}'))
             keys(b'\x10')
             wait_for(lambda: '1.1,1.' in get('%opt{native_picker_active_row}'))
-            print('PASS: active result row follows prompt navigation')
+            assert get('%opt{native_picker_query}') == '#'
+            keys(b'sub/origin')
+            wait_for(lambda: get('%opt{native_picker_query}') == '#sub/origin')
+            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
+            keys(b'\x15sub/origin')
+            wait_for(lambda: get('%opt{native_picker_query}') == 'sub/origin')
+            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
+            keys(b'\x15[#')
+            wait_for(lambda: get('%opt{native_picker_status}').startswith('Invalid regex:'))
+            assert get('%opt{native_picker_rows}') == '0'
+            keys(b'\x15picked_#one')
+            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
+            keys(b'\x1b')
+            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            keys(b'i')
+            wait_for(lambda: get('%opt{native_picker_filtering}') == 'true')
+            assert get('%opt{native_picker_query}') == 'picked_#one'
+            keys(b'\x15' + rb'^sub/origin#origin')
+            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
+            keys(b'\x15#')
+            wait_for(lambda: get('%opt{native_picker_status}').startswith('5 / 5'))
+            print('PASS: active row, trailing prompt cursor, composed filtering, invalid-pattern recovery, and prompt roundtrip')
             send('execute-keys .hidden-marker')
             wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
             send('execute-keys <esc>; native-picker-cancel')
@@ -120,7 +141,7 @@ def run(kak, kakrc):
             assert get('%val{bufname}', 'observer') != owner_buffer
             send('execute-keys origin', 'observer')
             wait_for(lambda: get('%opt{native_picker_status}', 'observer').startswith('1 / 1'))
-            assert get('%opt{native_picker_query}') == 'picked_'
+            assert get('%opt{native_picker_query}') == '#picked_'
             send('execute-keys <esc>; native-picker-cancel', 'observer')
             wait_for(lambda: get('%val{buffile}', 'observer') == str(source))
             before = get('%val{cursor_line}')
@@ -135,7 +156,7 @@ def run(kak, kakrc):
             assert get('%opt{native_picker_revision}') == revision
             keys(b'i')
             wait_for(lambda: get('%opt{native_picker_filtering}') == 'true')
-            assert get('%opt{native_picker_query}') == 'picked_'
+            assert get('%opt{native_picker_query}') == '#picked_'
             keys(b'\x1b')
             wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
             keys(b'\x1b')
@@ -166,7 +187,7 @@ def run(kak, kakrc):
             assert r'\xff' in get('%opt{native_picker_status}')
             assert get('%opt{native_picker_rows}') == '0'
             keys(b'picked_')
-            wait_for(lambda: get('%opt{native_picker_query}') == 'picked_')
+            wait_for(lambda: get('%opt{native_picker_query}') == '#picked_')
             assert 'File listing failed' in get('%opt{native_picker_status}')
             keys(b'\x1b')
             wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')

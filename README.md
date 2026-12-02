@@ -1,6 +1,6 @@
 # Kakoune Native Picker
 
-Find and filter project files with Nucleo.
+Find and filter project files with Nucleo fuzzy matching or regular expressions.
 
 ## Install
 
@@ -63,7 +63,18 @@ is excluded.
 | Cancel | Escape, then Escape | Escape returns to the original buffer and selections |
 
 While the filter prompt is open, the active filename is highlighted separately from
-matching letters and selections.
+matching letters and selections. The prompt opens with `#` and the cursor
+after it, so you can type as usual for fuzzy matching. A bare query with no
+separator is also fuzzy.
+
+To narrow the search, put a [Rust regex](https://docs.rs/regex/latest/regex/#syntax)
+before the first unescaped `#`. For example, `^src/.*\.rs$#parser` filters to
+Rust files under `src/`, then fuzzy-ranks them for `parser`. An empty fuzzy
+suffix keeps all regex matches. Use `\#` for a literal pound inside the
+regex; any further pound signs after the separator are fuzzy text. Slashes
+need no escaping and have no delimiter meaning, so both `#src/parser` and
+a bare `/home/path` are fuzzy searches. An invalid regex shows an error
+and no results until fixed.
 
 For example, filter to two matching files, press Escape, use `%` to select
 both rows, press `p` to read the preview, then press Enter to open both files.
@@ -87,6 +98,12 @@ the project's ignore rules, and reopen the picker.
   Kakoune client and offers built-in and custom filters through Lua/Luar.
 
 ## Development
+
+For a standalone visual check, run `make try` with the manual-install
+dependencies on your PATH. It opens a fresh Kakoune with only this plugin,
+uses a temporary install and session directory, and cleans them up when
+you quit. Use `PROJECT_DIR=/path/to/project make try` to test another project.
+
 
 Run `make test` with the dependencies above. It tests the Rust matcher,
 installs the plugin in a temporary prefix, then opens fresh Kakoune sessions

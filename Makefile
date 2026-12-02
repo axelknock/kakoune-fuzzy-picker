@@ -5,7 +5,7 @@ CARGO ?= cargo
 PYTHON ?= python3
 KAK ?= kak
 
-.PHONY: all install test
+.PHONY: all install test try
 all: $(MATCHER)
 
 matcher/target/release/nucleo-helper-util: matcher/Cargo.toml matcher/Cargo.lock matcher/src/main.rs
@@ -24,3 +24,12 @@ test: all
 	@set -eu; stage=$$(mktemp -d); trap 'rm -rf "$$stage"' EXIT; \
 	  $(MAKE) --no-print-directory install PREFIX="$$stage/prefix"; \
 	  $(PYTHON) -B tests/run.py "$(KAK)" "$$stage/prefix/share/kak/autoload/plugins/native-picker/native-picker.kak"
+
+
+try: all
+	@set -eu; stage=$$(mktemp -d); trap 'rm -rf "$$stage"' EXIT; \
+	  $(MAKE) --no-print-directory install PREFIX="$$stage/prefix"; \
+	  mkdir -m 700 "$$stage/runtime"; \
+	  cd "$${PROJECT_DIR:-$$PWD}"; \
+	  XDG_RUNTIME_DIR="$$stage/runtime" $(KAK) -n -s native-picker-test \
+	    -e "source '$$stage/prefix/share/kak/autoload/plugins/native-picker/native-picker.kak'; native-picker-files"
