@@ -234,6 +234,6 @@ installs the plugin in a temporary prefix, then opens fresh Kakoune sessions
 for the file, buffer, and preview suites. It uses synthetic projects and a
 private runtime directory.
 
-The original plugin and matcher wrapper are [MIT licensed](LICENSE).
+The plugin and matcher wrapper are [MIT licensed](LICENSE).
 Dependency licenses and the source for the linked Nucleo matcher are listed
 in [THIRD-PARTY.md](THIRD-PARTY.md).
