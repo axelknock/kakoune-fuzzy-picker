@@ -171,7 +171,6 @@ class Picker:
         self.incoming = queue.Queue()
         self.epoch = 0
         self.query = '#'
-        self.query_ready = False
         self.filtering = False
         self.alive = True
         self.loaded = False
@@ -507,9 +506,11 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
         self.rpc('\n'.join(commands))
         self.alive = False
 
-    def has_unready_filter(self):
-        return (not self.query_ready and not self.query.startswith('#')
-                and re.search(r'(?<!\\)(?:\\\\)*#', self.query) is not None)
+    def current_results(self, event):
+        shown = self.snapshots.get(event['revision'])
+        return (shown is not None and shown['valid']
+                and shown['query'] == event['query'] == self.query
+                and shown['dataset_revision'] == self.dataset_revision)
 
     def handle(self, event):
         if event['client'] != self.state['client']:
@@ -523,14 +524,12 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
             if (shown and shown['query'] == self.query
                     and shown['dataset_revision'] == self.dataset_revision):
                 # The editor already has these results. Repainting would reset its selection.
-                self.query_ready = shown['valid']
                 self.guarded(f"set-option buffer native_picker_status {quote(shown['status'])}",
                              epoch=self.epoch)
                 return
             if self.preview_target is not None and not event['gap_size']:
                 self.guarded('native-picker-clear-preview')
             self.preview_target = None
-            self.query_ready = False
             if not self.load_started:
                 self.load_started = True
                 threading.Thread(target=self.load, daemon=True).start()
@@ -554,7 +553,9 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
                 self.guarded(f'info -title {quote(self.error_title)} -- {quote(self.failure)}')
             elif selected_action is None:
                 self.guarded("echo -- " + quote("Unknown picker action: " + repr(name)))
-            elif entries and not self.has_unready_filter():
+            elif not self.current_results(event):
+                self.guarded("echo -markup '{Information}Results are not current; press i and wait for the filter'")
+            elif entries:
                 self.finish(entries, selected_action)
             else:
                 self.guarded("echo -markup '{Information}No result selected; press i to filter'")
@@ -621,7 +622,6 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
                 elif kind == 'matches':
                     if (value['type'] in ('matches', 'query-error') and value['id'] == self.epoch
                             and value['revision'] == self.dataset_revision and self.filtering):
-                        self.query_ready = value['type'] == 'matches'
                         self.render(value)
                     elif value['type'] == 'error':
                         self.incoming.put(('error', value['message']))

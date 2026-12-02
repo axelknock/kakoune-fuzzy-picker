@@ -254,8 +254,8 @@ def run(kak, kakrc):
             keys(b'\x1b')
             wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
             send('select 2.1,2.1 1.1,1.1')
-            send('evaluate-commands -draft %{ execute-keys x; set-option buffer native_picker_query %val{selection} }')
-            main = json.loads('"' + get('%opt{native_picker_query}') + '"')
+            send('evaluate-commands -draft %{ execute-keys x; set-option buffer native_picker_target %val{selection} }')
+            main = json.loads('"' + get('%opt{native_picker_target}') + '"')
             keys(b'\r')
             wait_for(lambda: all(path.name in get('%val{buflist}') for path in files))
             assert get('%val{buffile}') == str(project / main), main
