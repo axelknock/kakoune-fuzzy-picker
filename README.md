@@ -25,8 +25,8 @@ nix-build -E 'with import <nixpkgs> {}; callPackage ./. {}'
 ### Manually
 
 On Linux, install Kakoune, ripgrep, Python 3.9 or newer with the `wcwidth`
-package, GNU Make, and a Rust toolchain with Cargo. Git enables worktree-root
-detection. The integration tests run against Kakoune 2026.05.21.
+package, GNU Make, and Rust with Cargo. The locked matcher dependencies
+require Rust 1.85 or newer. Git enables worktree-root detection. The integration tests run against Kakoune 2026.05.21.
 
 From the source directory, run:
 
