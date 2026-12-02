@@ -2,18 +2,20 @@
 
 | Component | Upstream license | Included notice |
 | --- | --- | --- |
-| nucleo-matcher 0.3.1 | Mozilla Public License 2.0 | [MPL-2.0](licenses/nucleo-matcher.txt) |
-| itoa, proc-macro2, quote, serde, serde_core, serde_derive, serde_json, syn, unicode-segmentation | MIT or Apache-2.0 | MIT notice for each crate in `licenses/` |
+| nucleo-matcher 0.3.1 | MPL-2.0 | [MPL-2.0][nucleo-mpl] |
+| Other crates listed below | MIT or Apache-2.0 | MIT notices in `licenses/` |
 | aho-corasick | Unlicense or MIT | [MIT](licenses/aho-corasick.txt) |
 | regex, regex-automata | MIT or Apache-2.0 | MIT notices in `licenses/` |
-| regex-syntax 0.8.12 | MIT or Apache-2.0; Unicode terms for data | [MIT][regex-syntax-mit], [Unicode data][regex-syntax-unicode] |
-| unicode-ident | (MIT or Apache-2.0) and Unicode-3.0 | [MIT](licenses/unicode-ident.txt) and [Unicode](licenses/Unicode-3.0.txt) |
+| regex-syntax 0.8.12 | MIT or Apache-2.0; Unicode | [MIT][rs], [Data][rd] |
+| unicode-ident | MIT or Apache-2.0, plus Unicode-3.0 | [MIT][ui], [Data][ud] |
 | memchr | Unlicense or MIT | [MIT](licenses/memchr.txt) |
 | zmij | MIT | [MIT](licenses/zmij.txt) |
 
+Other MIT-or-Apache-2.0 crates: `itoa`, `proc-macro2`, `quote`, `serde`,
+`serde_core`, `serde_derive`, `serde_json`, `syn`, and `unicode-segmentation`.
+
 The helper links the unmodified `nucleo-matcher` crate by Pascal Kuthe
-and contributors. Its exact source is available as the [0.3.1 source
-archive](https://static.crates.io/crates/nucleo-matcher/nucleo-matcher-0.3.1.crate),
+and contributors. The [0.3.1 source archive][nucleo-source] is available
 under the MPL-2.0. [Upstream project](https://github.com/helix-editor/nucleo).
 
 Kakoune, Python, ripgrep, Git, and the Python wcwidth package are external
@@ -21,5 +23,9 @@ runtime tools. The `wcwidth` implementation by Jeff Quast includes a notice
 for Markus Kuhn's original implementation. [Upstream wcwidth
 license](https://github.com/jquast/wcwidth/blob/master/LICENSE).
 
-[regex-syntax-mit]: licenses/regex-syntax.txt
-[regex-syntax-unicode]: licenses/regex-syntax-unicode.txt
+[nucleo-mpl]: licenses/nucleo-matcher.txt
+[nucleo-source]: https://static.crates.io/crates/nucleo-matcher/nucleo-matcher-0.3.1.crate
+[rs]: licenses/regex-syntax.txt
+[rd]: licenses/regex-syntax-unicode.txt
+[ui]: licenses/unicode-ident.txt
+[ud]: licenses/Unicode-3.0.txt

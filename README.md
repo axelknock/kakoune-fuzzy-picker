@@ -1,6 +1,7 @@
 # Kakoune Native Picker
 
-Find and filter project files and open buffers with Nucleo fuzzy matching and regular expressions.
+Find and filter project files and open buffers with Nucleo fuzzy matching
+and regular expressions.
 
 ## Install
 
@@ -26,7 +27,8 @@ nix-build -E 'with import <nixpkgs> {}; callPackage ./. {}'
 
 On Linux, install Kakoune, ripgrep, Python 3.9 or newer with the `wcwidth`
 package, GNU Make, and Rust with Cargo. The locked matcher dependencies
-require Rust 1.85 or newer. Git enables worktree-root detection. The integration tests run against Kakoune 2026.05.21.
+require Rust 1.85 or newer. Git enables worktree-root detection. The
+integration tests run against Kakoune 2026.05.21.
 
 From the source directory, run:
 
@@ -37,13 +39,16 @@ make install PREFIX="$HOME/.local"
 Add this line to your `kakrc` and start a new session:
 
 ```kak
-source %sh{printf '%s/.local/share/kak/autoload/plugins/native-picker/native-picker.kak' "$HOME"}
+source %sh{
+  plugin="$HOME/.local/share/kak/autoload/plugins/native-picker"
+  printf '%s/native-picker.kak\n' "$plugin"
+}
 ```
 
 Alternatively, symlink the **installed plugin directory** into an existing
 Kakoune autoload directory. The script locates its private helpers alongside
-it. See the [Kakoune installation guide](https://github.com/mawww/kakoune/wiki/Installing-Plugins)
-for how a personal autoload directory affects the standard library.
+it. See the [Kakoune installation guide][kak-install] for how a
+personal autoload directory affects the standard library.
 
 ## Pick files
 
@@ -57,17 +62,19 @@ is excluded.
 | Action | In the filter prompt | In the results buffer |
 | --- | --- | --- |
 | Move | Ctrl-n / Ctrl-p or arrow keys | Kakoune motions and selections |
-| Open | Enter | Enter opens all selected files, with the main selection shown last |
-| Switch mode | Escape freezes the result list | `i` resumes filtering without moving your selection |
-| Preview | | `p` toggles the main selection’s preview; `P` moves it between the side and bottom |
-| Cancel | Escape, then Escape | Escape returns to the original buffer and selections |
+| Open | Enter | Enter opens selected files, main selection last |
+| Switch mode | Escape freezes results | `i` resumes filtering |
+| Preview | | `p` toggles preview; `P` moves it |
+| Cancel | Escape twice | Escape restores the original buffer and selections |
 
-While the filter prompt is open, the active filename is highlighted separately from
-matching letters and selections. The prompt opens with `#` and the cursor
-after it, so you can type as usual for fuzzy matching. A bare query with no
-separator is also fuzzy.
+Resuming with `i` keeps your selection. The preview follows the main selection.
 
-To narrow the search, put a [Rust regex](https://docs.rs/regex/latest/regex/#syntax)
+While the filter prompt is open, the active filename is highlighted
+separately from matching letters and selections. The prompt opens with `#`
+and the cursor after it, so you can type as usual for fuzzy matching. A bare
+query with no separator is also fuzzy.
+
+To narrow the search, put a [Rust regex][rust-regex]
 before the first unescaped `#`. For example, `^src/.*\.rs$#parser` filters to
 Rust files under `src/`, then fuzzy-ranks them for `parser`. An empty fuzzy
 suffix keeps all regex matches. Use `\#` for a literal pound inside the
@@ -93,12 +100,13 @@ Escape twice, run the command above in that session, then reopen a picker
 to try the setting.
 
 Set `native_picker_limit` to change how many matches appear (default 1000).
-Set `native_picker_preview_side` to `left` or `right`, and `native_picker_preview_width`
-to a percentage between 10 and 70. The scratch buffer renders the preview in
-a separate column with a themed divider, so its text stays outside your
-selections. In frozen results mode, press Shift-p (`P`) with a preview open
-to move it to the bottom half of the picker window; press it again to return
-to the configured side. The placement is only for this picker. The bottom
+Set `native_picker_preview_side` to `left` or `right`, and set
+`native_picker_preview_width` to a percentage between 10 and 70. The scratch
+buffer renders the preview in a separate column with a themed divider. Its
+text stays outside your selections. In frozen results mode, press Shift-p
+(`P`) with a preview open to move it to the bottom half of the window.
+Press it again to return to the configured side. The placement is only for
+this picker. The bottom
 preview has a horizontal divider; neither it nor the preview text counts as
 results.
 
@@ -189,8 +197,12 @@ command can forward `%arg{@}` unquoted; a shell expansion can read `"$@"`.
 Do not join the values into a shell command.
 
 For example, define this read-only command, filter the **file** list, press
-Escape once, and run `:preview-uppercase-extensions %opt{native_picker_results}`.
-It shows the proposed old and new names without renaming anything:
+Escape once, and run the command below. It shows the proposed old and new
+names without renaming anything.
+
+```kak
+:preview-uppercase-extensions %opt{native_picker_results}
+```
 
 ```kak
 define-command -params 0.. preview-uppercase-extensions %{
@@ -228,7 +240,6 @@ dependencies on your PATH. It opens a fresh Kakoune with only this plugin,
 uses a temporary install and session directory, and cleans them up when
 you quit. Use `PROJECT_DIR=/path/to/project make try` to test another project.
 
-
 Run `make test` with the dependencies above. It tests the Rust matcher,
 installs the plugin in a temporary prefix, then opens fresh Kakoune sessions
 for the file, buffer, and preview suites. It uses synthetic projects and a
@@ -237,3 +248,6 @@ private runtime directory.
 The plugin and matcher wrapper are [MIT licensed](LICENSE).
 Dependency licenses and the source for the linked Nucleo matcher are listed
 in [THIRD-PARTY.md](THIRD-PARTY.md).
+
+[kak-install]: https://github.com/mawww/kakoune/wiki/Installing-Plugins
+[rust-regex]: https://docs.rs/regex/latest/regex/#syntax
