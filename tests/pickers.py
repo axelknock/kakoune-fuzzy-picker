@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import pty
+import shlex
 import struct
 import subprocess
 import sys
@@ -33,7 +34,7 @@ def run(kak, kakrc):
         (project / '.hidden-marker').touch()
         source = nested / 'origin.txt'
         source.write_text('original\nsecond\nthird\n')
-        files = [project / "picked_'one.txt", project / 'picked_β\n two.txt']
+        files = [project / "picked_'one.txt", project / 'picked_β\n \t\x01two.txt']
         for path in files:
             path.write_text('PREVIEW_MARKER\n')
         session = 'native-picker-' + uuid.uuid4().hex[:10]
@@ -68,6 +69,31 @@ def run(kak, kakrc):
             wait_for(result.exists)
             return result.read_text().rstrip('\n')
 
+        args_file = root / 'args.json'
+        dump = ('import json, sys; from pathlib import Path; '
+                'path = Path(sys.argv[1]); temp = path.with_suffix(".tmp"); '
+                'temp.write_text(json.dumps(sys.argv[2:])); temp.replace(path)')
+        capture_command = (
+            f'define-command -params 0.. snapshot-picker-args %{{ evaluate-commands %sh{{ '
+            f'python3 -c {shlex.quote(dump)} {shlex.quote(str(args_file))} "$@" }} }}; '
+            'define-command -params 0.. forward-picker-args %{ snapshot-picker-args %arg{@} }'
+        )
+
+        def result_paths(client='picker'):
+            args_file.unlink(missing_ok=True)
+            send('forward-picker-args %opt{native_picker_results}', client)
+            wait_for(args_file.exists)
+            return json.loads(args_file.read_text())
+
+        def displayed_paths():
+            body = root / 'displayed'
+            body.unlink(missing_ok=True)
+            send(f'evaluate-commands -draft %{{ execute-keys %{{%}}; '
+                 f'echo -to-file {quote(body)} %val{{selection}} }}')
+            wait_for(body.exists)
+            return [str(project / json.loads('"' + row + '"'))
+                    for row in body.read_text().splitlines()]
+
         def keys(value):
             os.write(master, value)
 
@@ -78,6 +104,8 @@ def run(kak, kakrc):
         other = None
         try:
             wait_for(ready.exists)
+            send(capture_command)
+            assert result_paths() == []
             keys(b' f')
             send('nop')
             assert get('%val{buffile}') == str(source), 'Space f must remain unbound'
@@ -98,6 +126,7 @@ def run(kak, kakrc):
             keys(b'\x15[#')
             wait_for(lambda: get('%opt{native_picker_status}').startswith('Invalid regex:'))
             assert get('%opt{native_picker_rows}') == '0'
+            assert result_paths() == []
             keys(b'\x15picked_#one')
             wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
             keys(b'\x1b')
@@ -123,14 +152,25 @@ def run(kak, kakrc):
             empty.mkdir()
             send('native-picker-files ' + quote(empty))
             wait_for(lambda: get('%opt{native_picker_status}').startswith('0 / 0'))
+            assert result_paths() == []
             send('execute-keys <esc>; native-picker-cancel')
             wait_for(lambda: get('%val{buffile}') == str(source))
+            send('set-option buffer native_picker_limit 1; native-picker-files')
+            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 5'))
+            assert len(result_paths()) == 1
+            assert result_paths() == displayed_paths()
+            send('execute-keys <esc>; native-picker-cancel')
+            wait_for(lambda: get('%val{buffile}') == str(source))
+            send('unset-option buffer native_picker_limit')
             original = get('%val{selections_desc} %val{selection_desc}')
             other = subprocess.Popen([kak, '-c', session, '-ui', 'dummy', '-e', f'rename-client observer; edit {quote(source)}'],
                                      env=env, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             keys(b':native-picker-files\r')
             wait_for(lambda: get('%val{bufname}').startswith('*native-picker-'))
             filtered(b'picked_', 2)
+            displayed = displayed_paths()
+            assert result_paths() == displayed
+            assert set(displayed) == set(map(str, files))
             assert b'PREVIEW_MARKER' not in output
             send('native-picker-toggle-preview')
             wait_for(lambda: b'PREVIEW_MARKER' in output)
@@ -142,6 +182,9 @@ def run(kak, kakrc):
             send('execute-keys origin', 'observer')
             wait_for(lambda: get('%opt{native_picker_status}', 'observer').startswith('1 / 1'))
             assert get('%opt{native_picker_query}') == '#picked_'
+            assert result_paths('observer') == [str(source)]
+            assert result_paths() == displayed
+            print('PASS: live result args preserve exact paths, display order, cap, and buffer isolation')
             send('execute-keys <esc>; native-picker-cancel', 'observer')
             wait_for(lambda: get('%val{buffile}', 'observer') == str(source))
             before = get('%val{cursor_line}')

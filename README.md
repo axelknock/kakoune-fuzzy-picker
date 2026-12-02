@@ -89,6 +89,45 @@ the picker rejects the entire listing and displays the offending path with
 escaped bytes. Press Escape twice to return, correct the filename or adjust
 the project's ignore rules, and reopen the picker.
 
+## Use the results in your own commands
+
+The picker buffer exposes `native_picker_results` as a Kakoune string list.
+It contains the absolute paths for the current displayed results in their
+display order, up to the picker limit. It is independent of your selections.
+It is empty before the first results arrive, for an invalid regex, and
+when there are no matches. Escape freezes the displayed list so you can
+use it from normal mode. Other picker buffers have separate lists.
+
+Pass `%opt{native_picker_results}` **unquoted** to a command to keep each path
+as its own argument, even if it contains whitespace or a newline. A Kakoune
+command can forward `%arg{@}` unquoted; a shell expansion can read `"$@"`.
+Do not join the paths into a shell command.
+
+For example, define this read-only command, filter the file list, press
+Escape once, and run `:preview-uppercase-extensions %opt{native_picker_results}`.
+It shows the proposed old and new names without renaming anything:
+
+```kak
+define-command -params 0.. preview-uppercase-extensions %{
+  evaluate-commands %sh{
+    python3 - "$@" <<'PYTHON'
+import os
+import sys
+
+changes = []
+for path in sys.argv[1:]:
+    stem, extension = os.path.splitext(path)
+    target = stem + extension.upper()
+    if target != path:
+        changes.append(repr(path) + " -> " + repr(target))
+
+report = "\n".join(changes) or "No extensions would change."
+print("info -title 'Dry run' -- '" + report.replace("'", "''") + "'")
+PYTHON
+  }
+}
+```
+
 ## Alternatives
 
 - [fzf.kak](https://github.com/andreyorst/fzf.kak): integrates fzf with Kakoune,

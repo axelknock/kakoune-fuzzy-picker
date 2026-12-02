@@ -115,6 +115,7 @@ def start(args):
                 f'set-option buffer native_picker_socket {quote(root / "socket")}',
                 f'set-option buffer native_picker_owner {quote(client)}',
                 'set-option buffer native_picker_query %{#}',
+                'set-option buffer native_picker_results',
                 "set-option buffer native_picker_title 'Files> '",
                 'set-option buffer native_picker_status Loading…',
                 "set-option window modelinefmt '%opt{native_picker_title} %opt{native_picker_status}'",
@@ -216,6 +217,7 @@ class Picker:
         contents = self.root / 'contents'
         contents.write_text(text)
         highlights = []
+        paths = ' '.join(quote(row["file"]) for row in rows)
         for number, (row, match) in enumerate(zip(rows, response['items']), 1):
             encoded = row['text'].encode()
             for start, end in match['ranges']:
@@ -241,6 +243,7 @@ set-option buffer native_picker_revision {quote(revision)}
 set-option buffer native_picker_status {quote(status)}
 set-option buffer native_picker_matches %val{{timestamp}} {' '.join(quote(h) for h in highlights)}
 native-picker-mark-active
+set-option buffer native_picker_results {paths}
 '''
         if self.preview_enabled:
             commands += 'native-picker-refresh-preview\n'
@@ -439,6 +442,7 @@ native-picker-mark-active
                     message = quote(value)
                     self.guarded(f'set-option buffer native_picker_status {message}\n'
                                  'set-option buffer native_picker_rows 0\n'
+                                 'set-option buffer native_picker_results\n'
                                  'set-option buffer native_picker_preview_command nop\n'
                                  "evaluate-commands -draft -no-hooks -save-regs '\"' "
                                  "%{ set-option buffer readonly false; execute-keys '%d'; set-option buffer readonly true }\n"

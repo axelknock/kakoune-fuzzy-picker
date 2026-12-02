@@ -3,6 +3,7 @@ declare-option -docstring 'Preview side: right or left' str native_picker_previe
 declare-option -hidden range-specs native_picker_preview_right
 declare-option -hidden line-specs native_picker_preview
 declare-option -hidden int native_picker_rows 0
+declare-option -docstring 'Absolute paths for the displayed picker results in order' str-list native_picker_results
 declare-option -docstring 'Preview column width as a percentage of the window (10–70)' int native_picker_preview_width 45
 declare-option -hidden str native_picker_socket
 declare-option -hidden str native_picker_owner
