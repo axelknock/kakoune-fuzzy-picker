@@ -130,9 +130,13 @@ def run(kak, kakrc):
             toggle()
             wait_for(lambda: 'PREVIEW' in visible())
             revision = get('%opt{native_picker_revision}')
+            selections = get('%val{selections_desc} %val{selection_desc}')
             move('i')
             wait_for(lambda: get('%opt{native_picker_filtering}') == 'true')
-            wait_for(lambda: get('%opt{native_picker_revision}') != revision)
+            wait_for(lambda: get('%opt{native_picker_status}').startswith('2 / 2'))
+            assert get('%opt{native_picker_revision}') == revision
+            assert get('%val{selections_desc} %val{selection_desc}') == selections
+            assert 'PREVIEW' in visible()
             send('execute-keys -with-maps <c-n><c-n><c-n>')
             wait_for(lambda: get('%val{cursor_line}') == '2')
             assert get('%val{cursor_line}') == '2', 'Prompt navigation reached preview padding'

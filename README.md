@@ -58,7 +58,7 @@ is excluded.
 | --- | --- | --- |
 | Move | Ctrl-n / Ctrl-p or arrow keys | Kakoune motions and selections |
 | Open | Enter | Enter opens all selected files, with the main selection shown last |
-| Switch mode | Escape freezes the result list | `i` resumes filtering with the previous query |
+| Switch mode | Escape freezes the result list | `i` resumes filtering without moving your selection |
 | Preview | | `p` toggles a preview of the main selection, including unsaved changes in an open file |
 | Cancel | Escape, then Escape | Escape returns to the original buffer and selections |
 

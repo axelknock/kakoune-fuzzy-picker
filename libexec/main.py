@@ -212,7 +212,6 @@ class Picker:
         rows = [self.entries[row['id']] for row in response['items']]
         self.revision += 1
         revision = str(self.revision)
-        self.snapshots[revision] = rows
         text = '\n'.join(row['text'] for row in rows) + '\n'
         contents = self.root / 'contents'
         contents.write_text(text)
@@ -225,6 +224,9 @@ class Picker:
         status = response.get('message') or (
             f'{len(rows)} / {response["total"]} matches · Ctrl+n/p: move · Enter: open · Esc: select'
         )
+        self.snapshots[revision] = dict(rows=rows, query=self.query, status=status,
+                                        valid=response['type'] == 'matches',
+                                        dataset_revision=self.dataset_revision)
         commands = f'''evaluate-commands -draft -no-hooks -save-regs '"' %{{
 set-option buffer readonly false
 set-register '"' %file{{{contents}}}
@@ -261,7 +263,7 @@ native-picker-mark-active
         if self.preview_target == key:
             return
         self.preview_target = key
-        rows = self.snapshots.get(revision, [])
+        rows = self.snapshots.get(revision, {}).get('rows', [])
         if width < 24 or height < 3:
             self.guarded('native-picker-clear-preview', revision=revision)
             return
@@ -300,7 +302,7 @@ native-picker-mark-active
         self.guarded(commands, revision=revision, line=line)
 
     def selected(self, event):
-        rows = self.snapshots.get(event['revision'], [])
+        rows = self.snapshots.get(event['revision'], {}).get('rows', [])
         indices = set()
         for first, last in re.findall(r'(\d+)\.\d+,(\d+)\.\d+', event['selections']):
             indices.update(range(min(int(first), int(last)), max(int(first), int(last)) + 1))
@@ -335,13 +337,21 @@ native-picker-mark-active
             return
         action = event['action']
         if action == 'query':
+            self.filtering = True
+            self.epoch, self.query = event['epoch'], event['query']
+            shown = self.snapshots.get(event['revision'])
+            self.snapshots = {event['revision']: shown} if shown else {}
+            if (shown and shown['query'] == self.query
+                    and shown['dataset_revision'] == self.dataset_revision):
+                # The editor already has these results. Repainting would reset its selection.
+                self.query_ready = shown['valid']
+                self.guarded(f"set-option buffer native_picker_status {quote(shown['status'])}",
+                             epoch=self.epoch)
+                return
             if self.preview_target is not None:
                 self.guarded('native-picker-clear-preview')
             self.preview_target = None
-            self.filtering = True
-            self.epoch, self.query = event['epoch'], event['query']
             self.query_ready = False
-            self.snapshots = {key: rows for key, rows in self.snapshots.items() if key == event['revision']}
             if not self.load_started:
                 self.load_started = True
                 threading.Thread(target=self.load, daemon=True).start()
