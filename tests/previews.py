@@ -71,7 +71,7 @@ def run(kak, kakrc):
             wait_for(ready.exists)
             # Check the editor-side transfer, not just the final UI clipping.
             sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'libexec'))
-            from providers import PREVIEW_ROW_BYTES, live_preview_rows
+            from providers import PREVIEW_ROW_BYTES, disk_preview_rows, live_preview_rows
 
             fixture = root / 'bounded.fixture'
             fixture.write_text('🌴' * 4096 + '\n\nthird\nfourth\n', encoding='utf-8')
@@ -86,6 +86,20 @@ def run(kak, kakrc):
             send(f'delete-buffer -- {quote(fixture)}')
             fixture.unlink()
             print('PASS: live preview transfers only the requested bounded rows')
+            subdirectory = root / 'nested'
+            subdirectory.mkdir()
+            regular = subdirectory / 'preview.fixture'
+            regular.write_text('first\n\nthird\n', encoding='utf-8')
+            assert disk_preview_rows(root, regular, 2) == ['first', '']
+            try:
+                disk_preview_rows(root, subdirectory, 2)
+            except RuntimeError as error:
+                assert 'requires a regular file' in str(error)
+            else:
+                raise AssertionError('Expected a directory to be refused')
+            regular.unlink()
+            subdirectory.rmdir()
+            print('PASS: disk preview reads regular files and rejects directories')
             resize(30, 120)
             wait_for(lambda: get('%val{window_width}') == '120')
             send('face global StatusLine rgb:123456,default')

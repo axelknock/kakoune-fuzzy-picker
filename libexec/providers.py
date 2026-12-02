@@ -1,9 +1,11 @@
 """Collect file and buffer candidates and preview them without changing focus."""
 
 import json
+import os
 from pathlib import Path
 import shutil
 import shlex
+import stat
 import subprocess
 import tempfile
 
@@ -103,6 +105,42 @@ def live_preview_rows(state, directory, name, count):
             .decode('utf-8', errors='replace') for snapshot in snapshots if snapshot.exists()]
 
 
+def disk_preview_rows(project, name, count):
+    try:
+        relative = Path(name).relative_to(project)
+    except ValueError as error:
+        raise RuntimeError('Preview target is outside the project files') from error
+    if not relative.parts or '..' in relative.parts:
+        raise RuntimeError('Preview target is outside the project files')
+    # Open relative to the project without following substituted symlinks.
+    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    parent = os.open(project, directory_flags)
+    try:
+        for part in relative.parts[:-1]:
+            child = os.open(part, directory_flags, dir_fd=parent)
+            os.close(parent)
+            parent = child
+        leaf = relative.parts[-1]
+        before = os.stat(leaf, dir_fd=parent, follow_symlinks=False)
+        if not stat.S_ISREG(before.st_mode):
+            raise RuntimeError(f'Preview requires a regular file: {display(name)}')
+
+        # Validate the opened file as well. O_NONBLOCK keeps open from waiting
+        # if a nonregular file replaces the candidate after the first check.
+        fd = os.open(leaf, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=parent)
+        try:
+            opened = os.fstat(fd)
+            if not stat.S_ISREG(opened.st_mode) or not os.path.samestat(before, opened):
+                raise RuntimeError(f'Preview file changed while opening: {display(name)}')
+            with os.fdopen(fd, 'rb', closefd=False) as stream:
+                text = stream.read(1024 * 1024).decode('utf-8', errors='replace')
+        finally:
+            os.close(fd)
+    finally:
+        os.close(parent)
+    return text.splitlines()[:count]
+
+
 def preview(state, root, entry, max_lines):
     strategy = state['definition']['preview']
     name = entry['target']
@@ -114,8 +152,7 @@ def preview(state, root, entry, max_lines):
         except RuntimeError as error:
             if strategy == 'buffer':
                 raise RuntimeError(f'Buffer is no longer available: {display(name)}') from error
-            with open(name, encoding='utf-8', errors='replace') as stream:
-                lines = stream.read(1024 * 1024).splitlines()[:max_lines]
+            lines = disk_preview_rows(state['project'], name, max_lines)
     excerpt = '\n'.join(f'  {number:4} {display(line)[:PREVIEW_TEXT_WIDTH]}'
                         for number, line in enumerate(lines, 1))
     return display(name), excerpt or f'(empty {strategy})'
