@@ -1,0 +1,68 @@
+"""Preview requests are generations, not row IDs or queued cursor stops."""
+
+import queue
+import sys
+import threading
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'libexec'))
+from definitions import parse_template
+from previews import LatestPreview, interpolate
+from sources.command import CommandCancelled, read_output
+
+
+def wait_job(jobs):
+    jobs.running[1].join(timeout=2)
+    assert not jobs.running[1].is_alive()
+
+
+def run():
+    result = queue.Queue()
+    jobs = LatestPreview(result.put)
+    started, release = threading.Event(), threading.Event()
+
+    def stubborn_a(cancel):
+        started.set()
+        assert release.wait(2)
+        assert cancel.is_set()
+        return {'diff': 'stale A'}
+
+    jobs.reset()
+    old_a = jobs.generation
+    jobs.queue(0, stubborn_a)
+    jobs.tick()
+    assert started.wait(2)
+    jobs.reset()
+    jobs.queue(0, lambda _: {'diff': 'B must not run'})
+    jobs.reset()
+    new_a = jobs.generation
+    jobs.queue(0, lambda _: {'diff': 'fresh A'})
+    jobs.tick()
+    assert result.empty()
+    release.set()
+    wait_job(jobs)
+    assert result.get(timeout=2) == (old_a, {'diff': 'stale A'})
+    assert old_a != jobs.generation
+    jobs.tick()
+    wait_job(jobs)
+    assert result.get(timeout=2) == (new_a, {'diff': 'fresh A'})
+    jobs.reset()
+    jobs.queue(1, lambda _: {'diff': 'closed preview must not run'})
+    jobs.close()
+    jobs.tick()
+    assert result.empty()
+    parts = parse_template('Message: {message}\n{diff}', {'message', 'diff'})
+    assert interpolate(parts, {'message': '{diff}', 'diff': '+ useful'}) == 'Message: {diff}\n+ useful'
+    cancel = threading.Event()
+    cancel.set()
+    try:
+        read_output([sys.executable, '-c', 'raise AssertionError'], None, cancel=cancel)
+    except CommandCancelled:
+        pass
+    else:
+        raise AssertionError('Cancelled preview started a subprocess')
+    print('PASS: preview collapse, superseded request generations, template fields, and cancellation')
+
+
+if __name__ == '__main__':
+    run()

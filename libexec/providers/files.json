@@ -2,12 +2,31 @@
   "source": "files",
   "display": "{relative_path}",
   "match_on": "{relative_path}",
-  "preview": "file",
+  "preview": {
+    "title": "{relative_path}",
+    "template": "{excerpt}",
+    "debounce_ms": 0
+  },
   "matching": "path",
   "label": "Files",
   "item": "File",
   "actions": {
-    "open": {"command": "edit", "args": ["-existing", "--", "{path}"]}
+    "open": {
+      "kakoune": [
+        "edit",
+        "-existing",
+        "--",
+        "{path}"
+      ]
+    }
   },
-  "default": "open"
+  "default": "open",
+  "computed": {
+    "excerpt": {
+      "builtin": "file-preview",
+      "args": [
+        "{path}"
+      ]
+    }
+  }
 }

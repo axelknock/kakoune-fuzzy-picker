@@ -1,17 +1,50 @@
 {
   "source": {
-    "command": ["python3", "/absolute/path/to/commits.py"],
-    "fields": ["commit", "label", "message"],
+    "command": [
+      "python3",
+      "/absolute/path/to/commits.py"
+    ],
+    "fields": [
+      "commit",
+      "label",
+      "message"
+    ],
     "target": "commit"
   },
   "matching": "text",
-  "preview": "none",
+  "preview": {
+    "title": "{label}",
+    "template": "{message}\n\n{diff}",
+    "debounce_ms": 200
+  },
   "display": "{label}",
   "match_on": "{label}",
   "label": "Commits",
   "item": "Commit",
   "actions": {
-    "show": { "command": "info", "args": ["--", "{message}"] }
+    "show": {
+      "kakoune": [
+        "info",
+        "--",
+        "{message}"
+      ]
+    }
   },
-  "default": "show"
+  "default": "show",
+  "computed": {
+    "diff": {
+      "argv": [
+        "git",
+        "--no-pager",
+        "show",
+        "--format=",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--diff-merges=first-parent",
+        "{commit}",
+        "--"
+      ]
+    }
+  }
 }

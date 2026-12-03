@@ -107,7 +107,8 @@ doesn't discover definitions in the project you're browsing.
 | `source` | `files`, `buffers`, or a [command source](#add-a-source) |
 | `matching` | `path` for path-aware scoring; otherwise `text` |
 | `display`, `match_on` | Optional field references, e.g. `"{name}"`, `"{relative_path}"` |
-| `preview` | `file`, `buffer`, or `none` |
+| `preview` | A field, a template, or `none` |
+| `computed` | Named values calculated only when needed |
 | `preview_on_start` | `true`, `false`, or `"inherit"` (default) |
 | `label`, `item` | Prompt label and the item name used in errors |
 | `actions`, `default` | Named commands and the action Enter runs |
@@ -118,8 +119,9 @@ doesn't discover definitions in the project you're browsing.
 
 ### Actions
 
-An action with `args` runs once per result your selections touch, main
-selection last. Each field reference is a whole argument, not code.
+A `kakoune` action runs once per result your selections touch, main
+selection last. The array starts with a Kakoune command name. Each field
+reference takes one argument, not code.
 `"{selection}"` refers to the source's default target.
 
 Enter runs the default. Run others with `:native-picker-action NAME`.
@@ -129,7 +131,7 @@ Enter runs the default. Run others with `:native-picker-action NAME`.
 Add this to the file provider's `actions`:
 
 ```json
-"backup": { "command": "source", "args": ["/absolute/path/backup.kak", "{path}"] }
+"backup": { "kakoune": ["source", "/absolute/path/backup.kak", "{path}"] }
 ```
 
 Create `backup.kak`:
@@ -146,6 +148,32 @@ Filter, press Escape, select the files, and run `:native-picker-action backup`.
 This copies each selected file to a sibling ending in `.bak`, overwriting any
 previous backup with that name.
 
+### Preview a result
+
+Use `"preview": "{message}"` to show a field already in the row, or compose
+a preview with a lazy value:
+
+```json
+"computed": {
+  "diff": { "argv": ["git", "show", "--format=", "--no-color",
+                    "--diff-merges=first-parent", "{commit}", "--"] }
+},
+"preview": {
+  "title": "{label}",
+  "template": "{message}\n\n{diff}",
+  "debounce_ms": 200
+}
+```
+
+- Press Escape, then `p`. The message is immediate; the diff runs after a pause.
+- Only the highlighted row's command runs. Moving on cancels it; resizing
+  doesn't run it again. The debounce defaults to 200 ms (0–5000).
+- A producer uses row fields as whole arguments. It can't call an action or
+  another producer. Only load commands you trust to run on selection.
+- Explicit actions can also use computed values as arguments.
+- Files and buffers use the same format with built-in excerpt producers.
+  They preview unsaved edits when a live buffer exists.
+
 ### Add a source
 
 A source supplies records; the provider chooses what to show, match, and run.
@@ -154,14 +182,14 @@ See the [Git commits example](examples/commits/provider.json).
 1. Copy the example and point its command at
    [`commits.py`](examples/commits/commits.py) with an absolute path.
 2. Run `:native-picker /absolute/path/provider.json [directory]`.
-3. Filter by commit subject or short hash. Enter shows the selected message.
+3. Filter by subject or short hash. Escape then `p` previews the message and diff.
+   Enter shows the full message.
 
 The command runs in the current or supplied directory, without an implicit shell.
 
 - Output: one JSON object per line (default), or an array with `"format": "json"`.
 - Each row needs a unique string `id` and a string for every declared field.
 - `target` names the field used for `{selection}` and `native_picker_results`.
-- Use `"preview": "none"` for command sources.
 
 If your tool already emits matching JSON, use it directly. To reshape
 it, use a script or an explicit `sh -c` pipeline with something like

@@ -16,7 +16,7 @@ import threading
 import time
 
 from transport import KAK, call, quote
-import providers
+import previews
 import definitions
 import records
 from sources import resolve
@@ -138,7 +138,7 @@ def start(args):
         raise RuntimeError('This picker source does not use a directory')
     project = str(resolver(directory)) if resolver else None
     start_policy = definition['preview_on_start']
-    preview = definition['preview'] != 'none' and (preview == 'true' if start_policy == 'inherit' else start_policy)
+    preview = definition['preview'] is not None and (preview == 'true' if start_policy == 'inherit' else start_policy)
     if not os.access(NUCLEO, os.X_OK):
         raise RuntimeError('Picker matcher is missing. Reinstall the plugin.')
     try:
@@ -230,6 +230,7 @@ class Picker:
         self.preview_side = 'right'
         self.preview_bottom = False
         self.preview_contents = None
+        self.preview_jobs = previews.LatestPreview(lambda result: self.incoming.put(('preview-result', result)))
         self.helper = None
 
     def start_matcher(self):
@@ -383,22 +384,59 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
                          'try %{ add-highlighter buffer/picker-wrap wrap }\n')
         return commands + 'native-picker-mark-active\n'
 
+    def invalidate_preview(self):
+        self.preview_jobs.reset()
+        self.preview_contents = None
+        self.preview_target = None
+
     def preview_lines(self, snapshot, event, line, height):
         revision, rows = event['revision'], snapshot.get('rows', [])
-        if line is not None and 1 <= line <= len(rows):
-            target = (revision, line, height)
-            if self.preview_contents is None or self.preview_contents[0] != target:
-                try:
-                    title, text = providers.preview(self.state, self.root, rows[line - 1],
-                                                    max_lines=max(1, height - 3))
-                except (OSError, RuntimeError) as error:
-                    title, text = 'Preview', str(error)
-                self.preview_contents = (target, title, text)
-            _, title, text = self.preview_contents
-            count = len(self.selected(event))
-            heading = f'Preview · main of {count}' if count > 1 else 'Preview'
-            return [heading, title, '', *text.splitlines()]
-        return ['Preview', 'No candidate on this row']
+        if line is None or not 1 <= line <= len(rows):
+            self.invalidate_preview()
+            return ['Preview', 'No candidate on this row']
+        row = rows[line - 1]
+        target = (revision, row['id'])
+        layout = self.definition['preview']
+        computed = self.definition['computed']
+        fields = row['fields']
+        required = previews.needed([*layout['title'], *layout['template']])
+        if self.preview_contents is None or self.preview_contents['target'] != target:
+            self.preview_jobs.reset()
+            self.preview_contents = dict(target=target, values={}, builtin_rows=0)
+            # Only referenced command values run, once per selection, independent of pane layout.
+            lazy = {name: computed[name] for name in required
+                    if name in computed and 'argv' in computed[name]}
+            if lazy:
+                def read(cancel):
+                    result = {}
+                    for name, spec in lazy.items():
+                        try:
+                            result[name] = previews.resolve_value(spec, self.state, self.root, fields,
+                                                                  cancel=cancel)
+                        except (OSError, RuntimeError, UnicodeError) as error:
+                            result[name] = f'Preview error ({name}): {error}'
+                    return result
+
+                self.preview_jobs.queue(layout['debounce_ms'] / 1000, read)
+        content = self.preview_contents
+        size = max(1, height - 3)
+        if size > content['builtin_rows']:
+            for name in required:
+                if name in computed and 'builtin' in computed[name]:
+                    try:
+                        content['values'][name] = previews.resolve_value(
+                            computed[name], self.state, self.root, fields, max_lines=size)
+                    except (OSError, RuntimeError, UnicodeError) as error:
+                        content['values'][name] = str(error)
+            content['builtin_rows'] = size
+        values = dict(fields, **{name: content['values'].get(name, f'Loading {name}…')
+                                 for name in required if name in computed})
+        title = previews.interpolate(layout['title'], values)
+        body = previews.interpolate(layout['template'], values)
+        count = len(self.selected(event))
+        heading = f'Preview · main of {count}' if count > 1 else 'Preview'
+        return [heading, previews.text_line(title[:512]), '',
+                *(previews.text_line(line[:512]) for line in body.split('\n', height)[:height])]
 
     def show_bottom_preview(self, event):
         revision, line = event['revision'], event['line']
@@ -407,6 +445,7 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
             return
         height, width = event['height'], min(event['width'], event['text_width'])
         if height < 6 or width < 24:
+            self.invalidate_preview()
             self.clear_preview(event)
             return
         upper = (height + 1) // 2
@@ -475,6 +514,7 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
         self.preview_target = key
         rows = self.snapshots.get(revision, {}).get('rows', [])
         if width < 24 or height < 3:
+            self.invalidate_preview()
             self.guarded('native-picker-clear-preview', revision=revision)
             return
         column = min(width - 16, max(8, width * max(10, min(70, event['preview_width'])) // 100))
@@ -531,6 +571,17 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
         return ['try ' + quote(run) + ' catch ' + quote(cleanup), remove]
 
     def finish(self, entries=None, action=None):
+        self.preview_jobs.close()
+        self.preview_contents = None
+        self.preview_target = None
+        computed = self.definition['computed']
+        if action and 'args' in action:
+            names = dict.fromkeys(records.field_ref(argument) for argument in action['args'])
+            used = {name: computed[name] for name in names if name in computed}
+            if used:
+                entries = [dict(entry, fields=dict(entry['fields'], **{
+                    name: previews.resolve_value(spec, self.state, self.root, entry['fields'])
+                    for name, spec in used.items()})) for entry in entries]
         paths = [entry['target'] for entry in entries or []]
         picker = quote(self.state['name'])
         selections = self.state['selections'].split()
@@ -586,7 +637,7 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
                 return
             if self.preview_target is not None and not event['gap_size']:
                 self.guarded('native-picker-clear-preview')
-            self.preview_target = None
+            self.invalidate_preview()
             if not self.load_started:
                 self.load_started = True
                 threading.Thread(target=self.load, daemon=True).start()
@@ -596,7 +647,7 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
             self.filtering = False
             self.epoch = event['epoch']
             status = 'Selection mode · i: filter · Enter: ' + self.definition['default']
-            if self.definition['preview'] != 'none':
+            if self.definition['preview'] is not None:
                 status += ' · p: preview'
             status += ' · Esc: cancel'
             self.guarded(f'set-option buffer native_picker_status {quote(self.failure or status)}')
@@ -620,10 +671,9 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
             self.finish()
         elif action == 'abandon':
             self.alive = False
-        elif action == 'toggle-preview' and self.definition['preview'] != 'none':
+        elif action == 'toggle-preview' and self.definition['preview'] is not None:
             self.preview_enabled = not self.preview_enabled
-            self.preview_target = None
-            self.preview_contents = None
+            self.invalidate_preview()
             command = PREVIEW_COMMAND if self.preview_enabled else 'nop'
             self.guarded(f'set-option buffer native_picker_preview_command {quote(command)}')
             if self.preview_enabled:
@@ -633,7 +683,6 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
         elif action == 'cycle-preview-placement' and self.preview_enabled:
             self.preview_bottom = not self.preview_bottom
             self.preview_target = None
-            self.preview_contents = None
             self.clear_preview(event, refresh=True)
         elif action == 'preview' and self.preview_enabled:
             self.show_preview(event)
@@ -663,7 +712,15 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
                 kind, value = self.incoming.get()
                 if self.failure:
                     continue
-                if kind == 'loaded':
+                if kind == 'preview-result':
+                    ident, output = value
+                    if (self.preview_enabled and self.preview_contents is not None
+                            and ident == self.preview_jobs.generation):
+                        self.preview_contents['values'].update(output)
+                        self.preview_target = None
+                        # The editor supplies fresh row, size and selection data.
+                        self.guarded('native-picker-refresh-preview')
+                elif kind == 'loaded':
                     try:
                         self.start_matcher()
                     except OSError as error:
@@ -684,6 +741,7 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
                         self.incoming.put(('error', value['message']))
                 elif kind == 'error':
                     self.failure = value
+                    self.invalidate_preview()
                     self.loaded = False
                     self.snapshots.clear()
                     message = quote(value)
@@ -694,6 +752,7 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
                                  "evaluate-commands -draft -no-hooks -save-regs '\"' "
                                  "%{ set-option buffer readonly false; execute-keys '%d'; set-option buffer readonly true }\n"
                                  f'echo -debug -- {message}\ninfo -title {quote(self.error_title)} -- {message}')
+            self.preview_jobs.tick()
             if time.monotonic() - last_check > 2:
                 # Disconnects and manually switching away must not leak workers.
                 with tempfile.TemporaryDirectory(dir=self.root) as directory:
@@ -723,6 +782,7 @@ def serve(root):
     finally:
         if picker:
             picker.alive = False
+            picker.preview_jobs.close()
             # Scratch buffers belong to the controller, including after disconnects.
             cleanup = (f'evaluate-commands -draft -buffer {quote(picker.state["name"])} '
                        '%{ remove-hooks buffer native-picker }; '

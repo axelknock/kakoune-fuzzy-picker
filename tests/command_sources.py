@@ -28,10 +28,18 @@ def run(kak, kakrc):
         git('init', '-q')
         git('config', 'user.name', 'Picker Test')
         git('config', 'user.email', 'picker@example.test')
+        git('checkout', '-q', '-b', 'main')
         git('commit', '-q', '--allow-empty', '-m', 'first root commit')
         first = git('rev-parse', 'HEAD')
         git('commit', '-q', '--allow-empty', '-m', "second 'quoted' subject", '-m', 'Body β marker')
         second = git('rev-parse', 'HEAD')
+        git('checkout', '-q', '-b', 'topic', first)
+        (project / 'merged.txt').write_text('FIRST_PARENT_DIFF_MARKER\n')
+        git('add', 'merged.txt')
+        git('commit', '-q', '-m', 'topic changes')
+        git('checkout', '-q', 'main')
+        git('merge', '-q', '--no-ff', '-m', 'clean merge', '-m', 'MERGE_DESCRIPTION', 'topic')
+        merge = git('rev-parse', 'HEAD')
         provider = json.loads((example / 'provider.json').read_text())
         provider['source']['command'] = [sys.executable, str(example / 'commits.py')]
         config = root / 'commits.json'
@@ -45,12 +53,16 @@ def run(kak, kakrc):
             stderr=subprocess.PIPE, text=True,
         )
         notices = []
+        draw = None
 
         def read():
+            nonlocal draw
             for line in process.stdout:
                 event = json.loads(line)
                 if event['method'] == 'info_show':
                     notices.append(json.dumps(event, ensure_ascii=False))
+                if event['method'] == 'draw':
+                    draw = json.dumps(event, ensure_ascii=False)
 
         threading.Thread(target=read, daemon=True).start()
 
@@ -70,9 +82,18 @@ def run(kak, kakrc):
 
         try:
             wait_for(ready.exists)
+            process.stdin.write(json.dumps(dict(jsonrpc='2.0', method='resize', params=[32, 160])) + '\n')
+            process.stdin.flush()
             send(f'native-picker {quote(config)} {quote(project)}')
-            wait_for(lambda: get('%opt{native_picker_status}').startswith('2 / 2'))
-            assert get('%opt{native_picker_results}').split() == [second, first]
+            wait_for(lambda: get('%opt{native_picker_status}').startswith('4 / 4'))
+            assert get('%opt{native_picker_results}').split()[0] == merge
+            keys('<esc>')
+            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            keys('p')
+            wait_for(lambda: draw and 'MERGE_DESCRIPTION' in draw and 'FIRST_PARENT_DIFF_MARKER' in draw)
+            keys('p')
+            keys('i')
+            wait_for(lambda: get('%opt{native_picker_filtering}') == 'true')
             keys('quoted')
             wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
             assert get('%opt{native_picker_results}') == second

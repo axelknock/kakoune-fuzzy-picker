@@ -69,18 +69,16 @@ def disk_preview_rows(project, name, count):
     return text.splitlines()[:count]
 
 
-def preview(state, root, entry, max_lines):
-    strategy = state['definition']['preview']
-    name = entry['target']
+def builtin_preview(state, root, builtin, name, max_lines):
     max_lines = max(1, min(PREVIEW_MAX_ROWS, max_lines))
     with tempfile.TemporaryDirectory(dir=root) as directory:
         directory = Path(directory)
         try:
             lines = live_preview_rows(state, directory, name, max_lines)
         except RuntimeError as error:
-            if strategy == 'buffer':
-                raise RuntimeError(f'Buffer is no longer available: {display(name)}') from error
+            if builtin == 'buffer-preview':
+                raise RuntimeError(f'Buffer is no longer available: {name}') from error
             lines = disk_preview_rows(state['project'], name, max_lines)
-    excerpt = '\n'.join(f'  {number:4} {display(line)[:PREVIEW_TEXT_WIDTH]}'
+    excerpt = '\n'.join(f'  {number:4} {line[:PREVIEW_TEXT_WIDTH]}'
                         for number, line in enumerate(lines, 1))
-    return display(name), excerpt or f'(empty {strategy})'
+    return excerpt or f'(empty {builtin.split("-")[0]})'

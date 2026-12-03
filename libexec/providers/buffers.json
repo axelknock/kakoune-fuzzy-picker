@@ -2,12 +2,30 @@
   "source": "buffers",
   "display": "{name}",
   "match_on": "{name}",
-  "preview": "buffer",
+  "preview": {
+    "title": "{name}",
+    "template": "{excerpt}",
+    "debounce_ms": 0
+  },
   "matching": "text",
   "label": "Buffers",
   "item": "Buffer",
   "actions": {
-    "open": {"command": "buffer", "args": ["--", "{name}"]}
+    "open": {
+      "kakoune": [
+        "buffer",
+        "--",
+        "{name}"
+      ]
+    }
   },
-  "default": "open"
+  "default": "open",
+  "computed": {
+    "excerpt": {
+      "builtin": "buffer-preview",
+      "args": [
+        "{name}"
+      ]
+    }
+  }
 }
