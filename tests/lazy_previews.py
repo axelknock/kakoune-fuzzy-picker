@@ -4,10 +4,11 @@ import queue
 import sys
 import threading
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'libexec'))
 from definitions import parse_template
-from previews import LatestPreview, interpolate
+from previews import LatestPreview, PreviewContent, interpolate
 from sources.command import CommandCancelled, read_output
 
 
@@ -61,6 +62,22 @@ def run():
         pass
     else:
         raise AssertionError('Cancelled preview started a subprocess')
+    updates = queue.Queue()
+    layout = dict(title=parse_template('{message}', {'message'}),
+                  template=parse_template('{diff}', {'diff'}), debounce_ms=0)
+    model = PreviewContent(layout, {'diff': {'argv': ['test']}}, {}, None, updates.put)
+    key, fields = ('1', 'row'), {'message': 'subject'}
+    with patch('previews.resolve_value', return_value='patch') as resolve:
+        assert 'Loading diff…' in model.lines(key, fields, 8, 1)
+        model.tick()
+        result = updates.get(timeout=2)
+        assert model.accept(result)
+        assert 'patch' in model.lines(key, fields, 18, 2)
+        model.tick()
+        assert resolve.call_count == 1
+        model.reset()
+        assert not model.accept(result)
+    model.close()
     print('PASS: preview collapse, superseded request generations, template fields, and cancellation')
 
 
