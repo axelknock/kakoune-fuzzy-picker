@@ -2,7 +2,7 @@
 
 from previews import resolve_value
 from records import field_ref
-from sources.command import CommandCancelled
+from command_runner import CommandCancelled
 
 
 def computed_arguments(action, computed):

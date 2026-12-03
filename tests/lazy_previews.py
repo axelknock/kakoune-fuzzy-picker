@@ -9,7 +9,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'libexec'))
 from definitions import parse_template
 from previews import LatestPreview, PreviewContent, interpolate
-from sources.command import CommandCancelled, read_output
+from command_runner import CommandCancelled, read_output
 
 
 def wait_job(jobs):
@@ -57,7 +57,7 @@ def run():
     cancel = threading.Event()
     cancel.set()
     try:
-        read_output([sys.executable, '-c', 'raise AssertionError'], None, cancel=cancel)
+        read_output([sys.executable, '-c', 'raise AssertionError'], None, cancel=cancel, timeout=1, max_output=1024)
     except CommandCancelled:
         pass
     else:

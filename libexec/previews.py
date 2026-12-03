@@ -5,7 +5,7 @@ import time
 
 import providers
 from records import action_args
-from sources.command import CommandCancelled, read_output
+from command_runner import CommandCancelled, read_output
 
 
 def needed(parts):
