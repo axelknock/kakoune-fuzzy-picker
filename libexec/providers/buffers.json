@@ -1,0 +1,11 @@
+{
+  "source": "buffers",
+  "preview": "buffer",
+  "matching": "text",
+  "label": "Buffers",
+  "item": "Buffer",
+  "actions": {
+    "open": "switch-buffer"
+  },
+  "default": "open"
+}

@@ -126,10 +126,12 @@ the initial file picker, open a few files or scratch buffers, then run
 
 ## Define a picker and its actions
 
-`:native-picker-files [directory]` and `:native-picker-buffers` are the built-in
-definitions. To customize one, save a JSON definition you trust outside the
-projects you browse and pass its absolute path explicitly. No project
-configuration is discovered automatically.
+`:native-picker-files [directory]` and `:native-picker-buffers` load the
+bundled [file](libexec/providers/files.json) and [buffer](libexec/providers/buffers.json)
+JSON definitions. They use the same format as custom pickers and need no
+user configuration. To customize one, copy a definition to a location you
+trust outside the projects you browse and pass its absolute path explicitly.
+No project configuration is discovered automatically.
 
 ```json
 {

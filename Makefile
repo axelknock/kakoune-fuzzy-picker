@@ -12,9 +12,10 @@ matcher/target/release/nucleo-helper-util: matcher/Cargo.toml matcher/Cargo.lock
 	$(CARGO) build --locked --release --manifest-path matcher/Cargo.toml --target-dir matcher/target
 
 install: $(MATCHER)
-	install -d "$(PLUGIN_DIR)/libexec" "$(DESTDIR)$(PREFIX)/share/doc/kakoune-native-picker"
+	install -d "$(PLUGIN_DIR)/libexec/providers" "$(DESTDIR)$(PREFIX)/share/doc/kakoune-native-picker"
 	install -m 644 rc/native-picker.kak "$(PLUGIN_DIR)/"
 	install -m 644 libexec/*.py "$(PLUGIN_DIR)/libexec/"
+	install -m 644 libexec/providers/*.json "$(PLUGIN_DIR)/libexec/providers/"
 	install -m 755 libexec/picker "$(MATCHER)" "$(PLUGIN_DIR)/libexec/"
 	install -m 644 README.md LICENSE THIRD-PARTY.md "$(DESTDIR)$(PREFIX)/share/doc/kakoune-native-picker/"
 	cp -R licenses "$(DESTDIR)$(PREFIX)/share/doc/kakoune-native-picker/"

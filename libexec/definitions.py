@@ -1,4 +1,4 @@
-"""Picker definitions: bundled presets and explicitly selected trusted JSON."""
+"""Picker definitions: bundled providers and explicitly selected trusted JSON."""
 
 import json
 from pathlib import Path
@@ -6,22 +6,17 @@ import re
 
 IDENTIFIER = re.compile(r'[A-Za-z][A-Za-z0-9_-]*\Z')
 
-BUILTINS = {
-    'files': dict(source='files', preview='file', matching='path', label='Files', item='File',
-                  actions={'open': 'open-file'}, default='open'),
-    'buffers': dict(source='buffers', preview='buffer', matching='text', label='Buffers', item='Buffer',
-                    actions={'open': 'switch-buffer'}, default='open'),
-}
+BUNDLED_PROVIDERS = frozenset(('files', 'buffers'))
 
 
 def load(reference):
-    if reference in BUILTINS:
-        raw = BUILTINS[reference]
+    if reference in BUNDLED_PROVIDERS:
+        path = Path(__file__).with_name('providers') / (reference + '.json')
     else:
         path = Path(reference).expanduser()
         if not path.is_absolute():
             raise RuntimeError('Use an absolute path to a trusted picker definition')
-        raw = json.loads(path.read_text(encoding='utf-8'))
+    raw = json.loads(path.read_text(encoding='utf-8'))
     required = {'source', 'preview', 'matching', 'label', 'item', 'actions', 'default'}
     if not isinstance(raw, dict) or required - raw.keys() or raw.keys() - required - {'preview_on_start'}:
         raise RuntimeError('Picker definition requires source, preview, matching, label, item, actions, and default')

@@ -1,0 +1,11 @@
+{
+  "source": "files",
+  "preview": "file",
+  "matching": "path",
+  "label": "Files",
+  "item": "File",
+  "actions": {
+    "open": "open-file"
+  },
+  "default": "open"
+}
