@@ -15,6 +15,19 @@ programs.kakoune = {
 };
 ```
 
+Manage each provider separately to leave room for hand-written files alongside it:
+
+```nix
+xdg = {
+  enable = true;
+  configFile."kfp/providers/commits.json".source = ./commits.json;
+};
+```
+
+For a provider that runs a helper, put its executable on `PATH` or put an
+absolute Nix store path in the provider's command array. Home Manager doesn't
+need to manage the entire `kfp` directory.
+
 ### Manually
 
 - Linux; Kakoune (tested with 2026.05.21).
@@ -94,11 +107,18 @@ Preview follows the main selection. The preview and dividers aren't results.
 ## Define a picker and its actions
 
 Copy the bundled [file](libexec/providers/files.json) or
-[buffer](libexec/providers/buffers.json) definition, then run
-`:native-picker /absolute/path/provider.json`.
+[buffer](libexec/providers/buffers.json) definition to
+`$XDG_CONFIG_HOME/kfp/providers/NAME.json` (usually
+`~/.config/kfp/providers/NAME.json`). Run `:native-picker NAME [directory]`.
 
-Only load definitions you trust: they can run Kakoune commands. The picker
-doesn't discover definitions in the project you're browsing.
+For a name, the picker checks your config first, then `$XDG_CONFIG_DIRS` in
+order, then the bundled `files` and `buffers` definitions. This also applies
+to `:native-picker-files` and `:native-picker-buffers`. An invalid override
+reports an error rather than falling back.
+
+Use `:native-picker /absolute/path/provider.json` to open a particular
+definition directly. Only load definitions you trust: they can run commands.
+The browsing directory is never searched for definitions.
 
 ### Provider fields
 

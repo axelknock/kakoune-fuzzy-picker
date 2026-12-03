@@ -44,6 +44,11 @@ def run(kak, kakrc):
         provider['source']['command'] = [sys.executable, str(example / 'commits.py')]
         config = root / 'commits.json'
         config.write_text(json.dumps(provider))
+        providers = root / 'kfp' / 'providers'
+        providers.mkdir(parents=True)
+        # Home Manager links individual files, leaving room for manual siblings.
+        (providers / 'managed-commits.json').symlink_to(config)
+        manual = providers / 'handwritten.json'
         session = 'command-picker-' + uuid.uuid4().hex[:10]
         ready, result = (root / name for name in ('ready', 'result'))
         process = subprocess.Popen(
@@ -84,7 +89,7 @@ def run(kak, kakrc):
             wait_for(ready.exists)
             process.stdin.write(json.dumps(dict(jsonrpc='2.0', method='resize', params=[32, 160])) + '\n')
             process.stdin.flush()
-            send(f'native-picker {quote(config)} {quote(project)}')
+            send(f'native-picker managed-commits {quote(project)}')
             wait_for(lambda: get('%opt{native_picker_status}').startswith('4 / 4'))
             assert get('%opt{native_picker_results}').split()[0] == merge
             keys('<esc>')
@@ -144,8 +149,8 @@ def run(kak, kakrc):
                 'label="array row", message="", extra=2)]))',
                 literal,
             ]
-            config.write_text(json.dumps(provider))
-            send(f'native-picker {quote(config)}')
+            manual.write_text(json.dumps(provider))
+            send(f'native-picker handwritten {quote(project)}')
             wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
             assert get('%opt{native_picker_results}') == literal
             keys('<esc>')

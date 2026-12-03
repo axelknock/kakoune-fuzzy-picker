@@ -30,7 +30,7 @@ define-command -params 0..1 -docstring 'Pick files from a directory (default: Gi
 define-command -docstring 'Pick an already open Kakoune buffer' native-picker-buffers %{
   native-picker-start buffers
 }
-define-command -params 1..2 -docstring 'Start a built-in picker or a trusted absolute JSON definition' native-picker %{
+define-command -params 1..2 -docstring 'Start a named picker or a trusted absolute JSON definition' native-picker %{
   native-picker-start %arg{@}
 }
 define-command -hidden -params 1..2 native-picker-start %{

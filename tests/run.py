@@ -21,7 +21,7 @@ def run(kak, plugin):
             path = root / key.lower()
             path.mkdir(mode=0o700)
             env[key] = str(path)
-        for test in ('action_snapshot.py', 'highlights.py', 'lazy_previews.py'):
+        for test in ('action_snapshot.py', 'highlights.py', 'lazy_previews.py', 'provider_lookup.py'):
             subprocess.run([sys.executable, '-B', tests / test], env=env, check=True)
         for test in ('pickers.py', 'previews.py', 'buffers.py', 'command_sources.py'):
             subprocess.run([sys.executable, '-B', tests / test, kak, rc], env=env, check=True)

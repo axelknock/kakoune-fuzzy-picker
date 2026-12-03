@@ -1,6 +1,7 @@
 """Picker definitions: bundled providers and explicitly selected trusted JSON."""
 
 import json
+import os
 from pathlib import Path
 import re
 from string import Formatter
@@ -124,14 +125,35 @@ def normalize_action(source_spec, source, name, action, fields):
     return action
 
 
-def load(reference):
+def provider_path(reference):
+    path = Path(reference).expanduser()
+    if path.is_absolute():
+        return path
+    if not IDENTIFIER.fullmatch(reference):
+        raise RuntimeError('Use a picker name or an absolute path to a trusted definition')
+
+    config_home = Path(os.environ.get('XDG_CONFIG_HOME', ''))
+    if not config_home.is_absolute():
+        config_home = Path.home() / '.config'
+    config_dirs = (os.environ.get('XDG_CONFIG_DIRS') or '/etc/xdg').split(os.pathsep)
+    filename = reference + '.json'
+    for directory in (config_home, *map(Path, config_dirs)):
+        # Empty and relative entries must not make the project a config root.
+        if not directory.is_absolute():
+            continue
+        candidate = directory / 'kfp' / 'providers' / filename
+        try:
+            candidate.lstat()
+        except FileNotFoundError:
+            continue
+        return candidate  # A broken or invalid override should fail, not fall through.
     if reference in BUNDLED_PROVIDERS:
-        path = Path(__file__).with_name('providers') / (reference + '.json')
-    else:
-        path = Path(reference).expanduser()
-        if not path.is_absolute():
-            raise RuntimeError('Use an absolute path to a trusted picker definition')
-    raw = json.loads(path.read_text(encoding='utf-8'))
+        return Path(__file__).with_name('providers') / filename
+    raise RuntimeError(f'Unknown picker provider: {reference!r}')
+
+
+def load(reference):
+    raw = json.loads(provider_path(reference).read_text(encoding='utf-8'))
     required = {'source', 'preview', 'matching', 'label', 'item', 'actions', 'default'}
     if not isinstance(raw, dict) or required - raw.keys() or raw.keys() - required - {'preview_on_start', 'display', 'match_on', 'computed'}:
         raise RuntimeError('Picker definition requires source, preview, matching, label, item, actions, and default')
