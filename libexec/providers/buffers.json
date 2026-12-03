@@ -1,11 +1,13 @@
 {
   "source": "buffers",
+  "display": "{name}",
+  "match_on": "{name}",
   "preview": "buffer",
   "matching": "text",
   "label": "Buffers",
   "item": "Buffer",
   "actions": {
-    "open": {"command": "buffer", "args": ["--", "{selection}"]}
+    "open": {"command": "buffer", "args": ["--", "{name}"]}
   },
   "default": "open"
 }

@@ -1,11 +1,13 @@
 {
   "source": "files",
+  "display": "{relative_path}",
+  "match_on": "{relative_path}",
   "preview": "file",
   "matching": "path",
   "label": "Files",
   "item": "File",
   "actions": {
-    "open": {"command": "edit", "args": ["-existing", "--", "{selection}"]}
+    "open": {"command": "edit", "args": ["-existing", "--", "{path}"]}
   },
   "default": "open"
 }

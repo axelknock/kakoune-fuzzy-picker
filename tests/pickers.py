@@ -317,7 +317,7 @@ def run(kak, kakrc):
                       'Path(sys.argv[1]).open("a").write(json.dumps(sys.argv[2:]) + chr(10))')
             send(f'define-command -params 2 record-visit %{{ evaluate-commands %sh{{ '
                  f'python3 -c {shlex.quote(append)} {shlex.quote(str(visits))} "$@" }} }}')
-            open_action = dict(command='edit', args=['-existing', '--', '{selection}'])
+            open_action = dict(command='edit', args=['-existing', '--', '{path}'])
             record_action = dict(command='record-visit', args=['one fixed arg', '{selection}'])
             spec = dict(source='files', preview='file', preview_on_start=True, matching='text',
                         label='Workspace', item='Path',
@@ -373,6 +373,28 @@ def run(kak, kakrc):
                 ['one fixed arg', paths[1]], ['one fixed arg', paths[0]]]
             assert not get('%val{bufname}').startswith('*native-picker-')
             print('PASS: one declarative command per selected path, with exact arguments and main result last')
+            field_action = dict(command='record-visit', args=['{name}', '{parent}'])
+            fields_spec = dict(spec, display='{name}', match_on='{relative_path}',
+                               actions={'record': field_action}, default='record')
+            definition.write_text(json.dumps(fields_spec))
+            visits.unlink()
+            send(f'native-picker {quote(definition)} {quote(project)}')
+            filtered(b'sub/origin', 1)
+            assert result_paths() == [str(source)]
+            keys(b'\x1b')
+            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            send('evaluate-commands -draft %{ execute-keys x; set-option buffer native_picker_target %val{selection} }')
+            assert get('%opt{native_picker_target}') == source.name
+            send('native-picker-action record')
+            wait_for(lambda: get('%val{buffile}') == str(source))
+            assert json.loads(visits.read_text()) == [source.name, str(source.parent)]
+            definition.write_text(json.dumps(dict(fields_spec, match_on='{bogus}')))
+            error.unlink(missing_ok=True)
+            send(f'native-picker {quote(definition)} {quote(project)}')
+            wait_for(error.exists)
+            assert 'match_on must reference a field' in error.read_text()
+            error.unlink()
+            print('PASS: a file source can match its relative path, display its basename, and pass its name and parent separately')
             trailing = project / 'picked_trailing-\r\n\n'
             trailing.write_text('TRAILING_NEWLINE\n')
             backup_script = root / "backup ' once.kak"
@@ -381,7 +403,7 @@ def run(kak, kakrc):
                 cp -- "$file" "$file.bak" ||
                     printf '%s\n' "fail 'Copy failed'"
             }""")
-            backup_action = dict(command='source', args=[str(backup_script), '{selection}'])
+            backup_action = dict(command='source', args=[str(backup_script), '{path}'])
             assert not any(Path(str(path) + '.bak').exists() for path in [*files, trailing])
             definition.write_text(json.dumps(dict(spec, actions={
                 'backup': backup_action, 'visit': open_action}, default='visit')))

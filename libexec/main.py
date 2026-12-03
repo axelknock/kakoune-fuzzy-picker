@@ -18,6 +18,8 @@ import time
 from transport import KAK, call, quote
 import providers
 import definitions
+import records
+from sources import SOURCES
 
 NUCLEO = Path(__file__).with_name('nucleo-helper-util')
 PREVIEW_COMMAND = 'native-picker-event preview'
@@ -55,26 +57,25 @@ def filename_selections(paths):
     return '\n\n'.join(paths), ' '.join(ranges[-1:] + ranges[:-1])
 
 
-def selected_target_commands(action, paths):
-    """Substitute only whole arguments; filenames never become Kakoune code."""
+def selected_target_commands(action, entries):
+    """Substitute only whole arguments; fields never become Kakoune code."""
     return [
-        action['command'] + ' ' + ' '.join(
-            quote(path if argument == '{selection}' else argument) for argument in action['args'])
-        for path in paths
+        action['command'] + ' ' + ' '.join(map(quote, records.action_args(action['args'], entry['fields'])))
+        for entry in entries
     ]
 
 
 def displayed_ranges(row, ranges):
     """Translate matcher UTF-8 offsets into Kakoune's escaped display columns."""
     raw, text = row['match_text'], row['text']
-    if not ranges:
+    if not ranges or row.get('display_text', raw) != raw:
         return
     if raw != text:
         offsets = {0: 0}
         source = rendered = 0
         for character in raw:
             source += len(character.encode())
-            rendered += len(providers.display(character).encode())
+            rendered += len(records.display(character).encode())
             offsets[source] = rendered
         ranges = [(offsets[start], offsets[end]) for start, end in ranges]
     encoded = text.encode()
@@ -132,7 +133,7 @@ def right_preview(row, candidate, left_width, markup):
 def start(args):
     reference, directory, session, client, origin, selections, main, limit, preview = args
     definition = definitions.load(reference)
-    resolver, _ = providers.SOURCES[definition['source']]
+    resolver = SOURCES[definition['source']].RESOLVE
     if directory and resolver is None:
         raise RuntimeError('This picker source does not use a directory')
     project = str(resolver(directory)) if resolver else None
@@ -218,6 +219,7 @@ class Picker:
         self.load_started = False
         self.failure = None
         self.definition = self.state["definition"]
+        self.source = SOURCES[self.definition["source"]]
         self.error_title = self.definition["item"] + " picker failed"
         self.dataset_revision = 0
         self.entries = {}
@@ -276,7 +278,8 @@ class Picker:
 
     def load(self):
         try:
-            entries = providers.collect(self.state, self.root)
+            entries = [records.row(record, self.source, self.definition)
+                       for record in self.source.collect(self.state, self.root)]
             self.incoming.put(('loaded', entries))
         except (OSError, RuntimeError) as error:
             item = self.definition['item']
@@ -541,12 +544,9 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
                         f'try {quote(restore)} catch %{{ edit -scratch *scratch* }}']
         else:
             if 'args' in action:
-                steps = []
-                if self.definition['source'] == 'buffers':
-                    # A stale buffer result must not switch to any other buffer.
-                    steps.extend('evaluate-commands -no-hooks -draft ' + quote(f'buffer -- {quote(path)}')
-                                 for path in paths)
-                steps.extend(selected_target_commands(action, paths))
+                validate_targets = getattr(self.source, 'validate_targets', None)
+                steps = validate_targets(paths) if validate_targets else []
+                steps.extend(selected_target_commands(action, entries))
                 invoke = '\n'.join(steps)
             elif action.get('input') == 'selections':
                 check = f'evaluate-commands -no-hooks -draft -buffer {origin} nop'

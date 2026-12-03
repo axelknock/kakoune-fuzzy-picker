@@ -175,6 +175,19 @@ def run(kak, kakrc):
             wait_for(args.exists)
             assert json.loads(args.read_text()) == [scratch]
             wait_for(lambda: get('%val{bufname}') == origin)
+            definition.write_text(json.dumps(dict(
+                source='buffers', matching='text', preview='none',
+                display='{name}', match_on='{filetype}',
+                label='By Filetype', item='Buffer', default='switch',
+                actions={'switch': {'command': 'buffer', 'args': ['--', '{name}']}})))
+            send(f'buffer {quote(scratch)}; set-option buffer filetype test-record-kind; buffer {quote(origin)}')
+            send(f'native-picker {quote(definition)}')
+            wait_for(lambda: scratch in targets())
+            keys('test-record-kind')
+            wait_for(lambda: targets() == [scratch])
+            keys('<ret>')
+            wait_for(lambda: get('%val{bufname}') == scratch)
+            print('PASS: a buffer source can match filetype and switch by its exact name')
             print('PASS: custom buffer definition, disabled preview, and exact named-action argument')
             print('PASS: buffer preview default from the opening buffer survives a per-instance toggle')
             print('PASS: open file and scratch buffers, exact names, switch, unsaved preview, and missing buffers')
