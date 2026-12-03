@@ -98,8 +98,10 @@ Set these after loading the plugin:
 | `fuzzy_picker_preview_on_start` | `false` | Set to `true` to open with preview |
 | `fuzzy_picker_preview_side` | `right` | `left` or `right` |
 | `fuzzy_picker_preview_width` | `45` | Side width, 10–70 percent |
+| `fuzzy_picker_preview_height` | `50` | Bottom height, 10–70 percent |
 
 For example: `set-option global fuzzy_picker_preview_on_start true`.
+The bottom height includes the divider and reserves at least two rows.
 Preview follows the main selection. The preview and dividers aren't results.
 Toggling or moving the preview affects only the current picker.
 

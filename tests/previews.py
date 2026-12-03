@@ -320,6 +320,22 @@ def run(kak, kakrc):
             wait_for(lambda: get('%val{window_height} %val{window_width}') == '18 110')
             wait_for(lambda: bottom_row() == 10)
             assert_bottom_divider(9, 110)
+
+            def set_preview_height(percent):
+                send(f'set-option buffer fuzzy_picker_preview_height {percent}; fuzzy-picker-refresh-preview')
+
+            set_preview_height(25)
+            wait_for(lambda: bottom_row() == 15)
+            assert_bottom_divider(14, 110)
+            set_preview_height(95)  # clamped to 70%, leaving six result rows
+            wait_for(lambda: bottom_row() == 7)
+            assert_bottom_divider(6, 110)
+            set_preview_height(1)  # divider and preview heading still fit
+            wait_for(lambda: bottom_row() == 17)
+            assert_bottom_divider(16, 110)
+            set_preview_height(50)
+            wait_for(lambda: bottom_row() == 10)
+            assert_bottom_divider(9, 110)
             after = int(get('%opt{fuzzy_picker_gap_after}'))
             size = int(get('%opt{fuzzy_picker_gap_size}'))
             cursor = int(get('%val{cursor_line}'))

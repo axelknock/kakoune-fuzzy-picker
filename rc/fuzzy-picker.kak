@@ -8,6 +8,7 @@ declare-option -hidden line-specs fuzzy_picker_preview
 declare-option -hidden int fuzzy_picker_rows 0
 declare-option -docstring 'File paths or buffer names for displayed picker results in order' str-list fuzzy_picker_results
 declare-option -docstring 'Preview column width as a percentage of the window (10–70)' int fuzzy_picker_preview_width 45
+declare-option -docstring 'Bottom preview height as a percentage of the window (10–70)' int fuzzy_picker_preview_height 50
 declare-option -hidden str fuzzy_picker_socket
 declare-option -hidden str fuzzy_picker_owner
 declare-option -hidden str fuzzy_picker_query
@@ -41,7 +42,7 @@ define-command -hidden -params 1..2 fuzzy-picker-start %{
 }
 define-command -hidden -params 1..2 fuzzy-picker-event %{
   evaluate-commands %sh{
-    "$kak_opt_fuzzy_picker_libexec/picker" event "$kak_opt_fuzzy_picker_socket" "$kak_client" "$1" "$kak_opt_fuzzy_picker_epoch" "$kak_opt_fuzzy_picker_query" "$kak_opt_fuzzy_picker_revision" "$kak_selections_desc" "$kak_cursor_line" "$kak_window_range" "$kak_window_height" "$kak_window_width" "$kak_opt_fuzzy_picker_preview_width" "$kak_opt_fuzzy_picker_preview_side" "$kak_selection_desc" "$kak_opt_fuzzy_picker_gap_after" "$kak_opt_fuzzy_picker_gap_size" "$2"
+    "$kak_opt_fuzzy_picker_libexec/picker" event "$kak_opt_fuzzy_picker_socket" "$kak_client" "$1" "$kak_opt_fuzzy_picker_epoch" "$kak_opt_fuzzy_picker_query" "$kak_opt_fuzzy_picker_revision" "$kak_selections_desc" "$kak_cursor_line" "$kak_window_range" "$kak_window_height" "$kak_window_width" "$kak_opt_fuzzy_picker_preview_width" "$kak_opt_fuzzy_picker_preview_height" "$kak_opt_fuzzy_picker_preview_side" "$kak_selection_desc" "$kak_opt_fuzzy_picker_gap_after" "$kak_opt_fuzzy_picker_gap_size" "$2"
   }
 }
 define-command -hidden -params 1 fuzzy-picker-query %{

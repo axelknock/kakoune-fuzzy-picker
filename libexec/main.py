@@ -419,8 +419,9 @@ set-option buffer fuzzy_picker_matches %val{{timestamp}} {' '.join(highlights)}
             self.invalidate_preview()
             self.clear_preview(event)
             return
-        upper = (height + 1) // 2
-        lower = height - upper
+        percent = max(10, min(70, event['preview_height']))
+        lower = max(2, height * percent // 100)
+        upper = height - lower
         rows = len(snapshot['rows'])
         old_after, old_size = event['gap_after'], event['gap_size']
         top = result_line(event['top'] + 1, old_after, old_size) or max(1, old_after - upper + 1)
@@ -433,7 +434,7 @@ set-option buffer fuzzy_picker_matches %val{{timestamp}} {' '.join(highlights)}
             top = max(top, active - upper + 1)
         after = min(rows, top + upper - 1)
         size = top + height - 1 - after
-        key = ('bottom', revision, active, top, height, width, old_after, old_size,
+        key = ('bottom', revision, active, top, height, width, lower, old_after, old_size,
                event['selections'])
         if self.preview_target == key:
             return
