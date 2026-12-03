@@ -4,16 +4,35 @@ Use [fuzzy matching][nucleo] to pick and act on files, buffers, and custom sourc
 
 ## Install
 
-### Nix
+### Home Manager
 
-Home Manager loads the plugin from `programs.kakoune.plugins`:
+Add the picker to your flake inputs:
 
 ```nix
-programs.kakoune = {
-  enable = true;
-  plugins = [ (pkgs.callPackage ./kakoune-fuzzy-picker { }) ];
+inputs.kakoune-fuzzy-picker = {
+  url = "git+https://github.com/axelknock/kakoune-fuzzy-picker.git?ref=main";
+  inputs.nixpkgs.follows = "nixpkgs";
 };
 ```
+
+Pass `inputs` to your Home Manager modules via `extraSpecialArgs`
+(`home-manager.extraSpecialArgs` in NixOS or nix-darwin). In your Home
+Manager module:
+
+```nix
+{ inputs, pkgs, ... }:
+{
+  programs.kakoune = {
+    enable = true;
+    plugins = [
+      inputs.kakoune-fuzzy-picker.packages.${pkgs.stdenv.hostPlatform.system}.default
+    ];
+  };
+}
+```
+
+Rebuild as usual. Home Manager loads the plugin automatically. While the
+repository is private, Git must be able to authenticate to GitHub.
 
 Manage each provider separately to leave room for hand-written files alongside it:
 

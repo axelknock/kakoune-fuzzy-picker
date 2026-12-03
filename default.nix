@@ -57,7 +57,10 @@ stdenvNoCC.mkDerivation {
   '';
   meta = {
     description = "Fuzzy file and buffer pickers using native Kakoune selections";
-    license = with lib.licenses; [ mit mpl20 ];
-    platforms = lib.platforms.linux;
+    license = with lib.licenses; [
+      mit
+      mpl20
+    ];
+    platforms = lib.platforms.linux ++ lib.platforms.darwin;
   };
 }
