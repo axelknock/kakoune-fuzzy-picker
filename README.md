@@ -25,14 +25,13 @@ xdg = {
 ```
 
 For a provider that runs a helper, put its executable on `PATH` or put an
-absolute Nix store path in the provider's command array. Home Manager doesn't
-need to manage the entire `kfp` directory.
+absolute Nix store path in the provider's command array.
 
 ### Manually
 
 - Linux; Kakoune (tested with 2026.05.21).
 - ripgrep, GNU Make, Python 3.9+ with `wcwidth`, and Rust 1.85+ with Cargo.
-- Git is optional; it finds the project root.
+- Git (optional) to find project roots.
 
 ```sh
 make install PREFIX="$HOME/.local"
@@ -51,15 +50,15 @@ Or symlink the installed plugin **directory** into an existing
 
 ## Usage
 
-### Default keys
+### Modes
 
-| Action | Filter prompt | Results buffer |
-| --- | --- | --- |
-| Move | Ctrl-n / Ctrl-p or arrows | Kakoune motions and selections |
-| Open | Enter | Enter acts on selected rows using the default action, main selection last |
-| Switch mode | Escape freezes results | `i` resumes without losing selection |
-| Preview | | `p` toggles; `P` moves between the side and bottom |
-| Cancel | Escape twice | Escape restores the original buffer and selections |
+- **Insert mode** filters the results. Move through matches, accept the
+  current result, or switch to selection mode.
+- **Selection mode** freezes the results so you can use Kakoune motions and
+  selections. Accept runs the default action on the selected results. You can
+  also run a named action, toggle or move the preview, or resume filtering
+  without losing your selection.
+- Cancel from selection mode to return to the original buffer and selections.
 
 ### Pick files
 
@@ -72,8 +71,8 @@ Or symlink the installed plugin **directory** into an existing
 
 - `:native-picker-buffers` lists open buffers, current buffer first, picker
   buffers excepted.
-- Previews show unsaved edits. Enter switches buffers; it doesn't read files
-  from disk or close buffers.
+- Previews show unsaved edits. The default action switches buffers without
+  reading files from disk or closing buffers.
 
 ### Filter
 
@@ -102,7 +101,7 @@ Set these after loading the plugin:
 
 For example: `set-option global native_picker_preview_on_start true`.
 Preview follows the main selection. The preview and dividers aren't results.
-`p` and `P` change only the current picker.
+Toggling or moving the preview affects only the current picker.
 
 ## Define a picker and its actions
 
@@ -111,14 +110,19 @@ Copy the bundled [file](libexec/providers/files.json) or
 `$XDG_CONFIG_HOME/kfp/providers/NAME.json` (usually
 `~/.config/kfp/providers/NAME.json`). Run `:native-picker NAME [directory]`.
 
-For a name, the picker checks your config first, then `$XDG_CONFIG_DIRS` in
-order, then the bundled `files` and `buffers` definitions. This also applies
-to `:native-picker-files` and `:native-picker-buffers`. An invalid override
-reports an error rather than falling back.
+For a given name, the picker checks in order:
+
+- your config first,
+- `$XDG_CONFIG_DIRS`
+- bundled definitions
+
+An invalid override reports an error rather than falling back.
 
 Use `:native-picker /absolute/path/provider.json` to open a particular
-definition directly. Only load definitions you trust: they can run commands.
-The browsing directory is never searched for definitions.
+definition directly.
+
+**WARNING**: Providers can run arbitrary commands. Never load an untrusted
+provider.
 
 ### Provider fields
 
@@ -131,7 +135,7 @@ The browsing directory is never searched for definitions.
 | `computed` | Named values calculated only when needed |
 | `preview_on_start` | `true`, `false`, or `"inherit"` (default) |
 | `label`, `item` | Prompt label and the item name used in errors |
-| `actions`, `default` | Named commands and the action Enter runs |
+| `actions`, `default` | Named commands and the action Accept runs |
 
 - File fields: `path`, `parent`, `name`, `relative_path`.
 - Buffer fields: `name`, `filetype`.
@@ -144,7 +148,25 @@ selection last. The array starts with a Kakoune command name. Each field
 reference takes one argument, not code.
 `"{selection}"` refers to the source's default target.
 
-Enter runs the default. Run others with `:native-picker-action NAME`.
+Accept runs the default action. In selection mode, run any action by name
+with `:native-picker-action NAME`.
+
+### Rebind selection-mode keys
+
+In your `kakrc`, wrap the picker command and add buffer-local mappings
+after it opens. Kakoune calls selection mode `normal` for mappings. For
+example, this replaces the file picker's selection-mode accept key:
+
+```kak
+define-command pick-project-files %{
+  native-picker-files
+  unmap buffer normal <ret>
+  map buffer normal <c-o> ':native-picker-action open<ret>'
+}
+```
+
+Use the same pattern to bind other named actions. The provider's `default`
+chooses the action, not the key. Acceptance in insert mode is unchanged.
 
 ### Example: Back up selected files
 
@@ -164,7 +186,8 @@ evaluate-commands %sh{
 }
 ```
 
-Filter, press Escape, select the files, and run `:native-picker-action backup`.
+Filter, switch to selection mode, select the files, and run
+`:native-picker-action backup`.
 This copies each selected file to a sibling ending in `.bak`, overwriting any
 previous backup with that name.
 
@@ -185,7 +208,8 @@ a preview with a lazy value:
 }
 ```
 
-- Press Escape, then `p`. The message is immediate; the diff runs after a pause.
+- Toggle the preview in selection mode. The message appears immediately;
+  the diff runs after a pause.
 - Only the highlighted row's command runs. Moving on cancels it; resizing
   doesn't run it again. The debounce defaults to 200 ms (0–5000).
 - A producer uses row fields as whole arguments. It can't call an action or
@@ -202,8 +226,8 @@ See the [Git commits example](examples/commits/provider.json).
 1. Copy the example and point its command at
    [`commits.py`](examples/commits/commits.py) with an absolute path.
 2. Run `:native-picker /absolute/path/provider.json [directory]`.
-3. Filter by subject or short hash. Escape then `p` previews the message and diff.
-   Enter shows the full message.
+3. Filter by subject or short hash. In selection mode, toggle the preview to
+   see the message and diff. Accept to show the full message.
 
 The command runs in the current or supplied directory, without an implicit shell.
 
@@ -220,7 +244,7 @@ it, use a script or an explicit `sh -c` pipeline with something like
 Each picker instance has its own `native_picker_results` list. It includes
 all displayed targets in order, not just the selected rows.
 
-- Escape freezes the list.
+- Switch to selection mode to freeze the list.
 - Pass `%opt{native_picker_results}` unquoted to keep one argument per target.
 - A Kakoune command can forward unquoted `%arg{@}`; its shell block receives
   those values as `"$@"`.
