@@ -1,7 +1,6 @@
-# Kakoune Native Picker
+# Kakoune Fuzzy Picker
 
-Pick files and buffers with Nucleo fuzzy matching, regex filters, and
-Kakoune selections.
+Use [fuzzy matching][nucleo] to pick and act on files, buffers, and custom sources.
 
 ## Install
 
@@ -39,34 +38,34 @@ Or symlink the installed plugin **directory** into an existing
 
 ## Usage
 
+### Default keys
+
+| Action | Filter prompt | Results buffer |
+| --- | --- | --- |
+| Move | Ctrl-n / Ctrl-p or arrows | Kakoune motions and selections |
+| Open | Enter | Enter acts on selected rows using the default action, main selection last |
+| Switch mode | Escape freezes results | `i` resumes without losing selection |
+| Preview | | `p` toggles; `P` moves between the side and bottom |
+| Cancel | Escape twice | Escape restores the original buffer and selections |
+
 ### Pick files
 
 - `:native-picker-files` lists files from the Git root, or the current directory
   outside a worktree. Pass a directory to narrow it: `:native-picker-files src`.
 - Includes hidden files, respects ripgrep ignore rules, and skips Git metadata.
-- Filenames must be UTF-8. An invalid name stops the listing; the error shows
-  the offending bytes.
+- Filenames must be UTF-8.
 
 ### Pick buffers
 
-- `:native-picker-buffers` lists open buffers, current buffer first.
+- `:native-picker-buffers` lists open buffers, current buffer first, picker
+  buffers excepted.
 - Previews show unsaved edits. Enter switches buffers; it doesn't read files
   from disk or close buffers.
 
-### Keys
-
-| Action | Filter prompt | Results buffer |
-| --- | --- | --- |
-| Move | Ctrl-n / Ctrl-p or arrows | Kakoune motions and selections |
-| Open | Enter | Enter acts on selected rows, main selection last |
-| Switch mode | Escape freezes results | `i` resumes without losing selection |
-| Preview | | `p` toggles; `P` moves between the side and bottom |
-| Cancel | Escape twice | Escape restores the original buffer and selections |
-
-To open several files, filter, press Escape, select the rows, then press
-Enter. Use `%` to select all displayed results.
-
 ### Filter
+
+Everything before the first unescaped `#` is interpreted as a regular expression.
+Everything after is filtered using the fuzzy filter algorithm.
 
 | Query | Matches |
 | --- | --- |
@@ -76,7 +75,6 @@ Enter. Use `%` to select all displayed results.
 
 The prompt starts with `#` and the cursor after it. The first unescaped
 `#` separates the stages. Use `\#` inside the regex; slashes need no escaping.
-An invalid regex shows an error and no results until fixed.
 
 ### Configure
 
@@ -106,7 +104,7 @@ doesn't discover definitions in the project you're browsing.
 
 | Key | Purpose |
 | --- | --- |
-| `source` | `files` or `buffers` |
+| `source` | `files`, `buffers`, or a [command source](#add-a-source) |
 | `matching` | `path` for path-aware scoring; otherwise `text` |
 | `display`, `match_on` | Optional field references, e.g. `"{name}"`, `"{relative_path}"` |
 | `preview` | `file`, `buffer`, or `none` |
@@ -148,6 +146,27 @@ Filter, press Escape, select the files, and run `:native-picker-action backup`.
 This copies each selected file to a sibling ending in `.bak`, overwriting any
 previous backup with that name.
 
+### Add a source
+
+A source supplies records; the provider chooses what to show, match, and run.
+See the [Git commits example](examples/commits/provider.json).
+
+1. Copy the example and point its command at
+   [`commits.py`](examples/commits/commits.py) with an absolute path.
+2. Run `:native-picker /absolute/path/provider.json [directory]`.
+3. Filter by commit subject or short hash. Enter shows the selected message.
+
+The command runs in the current or supplied directory, without an implicit shell.
+
+- Output: one JSON object per line (default), or an array with `"format": "json"`.
+- Each row needs a unique string `id` and a string for every declared field.
+- `target` names the field used for `{selection}` and `native_picker_results`.
+- Use `"preview": "none"` for command sources.
+
+If your tool already emits matching JSON, use it directly. To reshape
+it, use a script or an explicit `sh -c` pipeline with something like
+[`jq`](https://jqlang.org/). Neither needs a new picker module.
+
 ## Use all displayed results
 
 Each picker instance has its own `native_picker_results` list. It includes
@@ -173,3 +192,4 @@ all displayed targets in order, not just the selected rows.
 
 [kak-install]: https://github.com/mawww/kakoune/wiki/Installing-Plugins
 [rust-regex]: https://docs.rs/regex/latest/regex/#syntax
+[nucleo]: https://github.com/helix-editor/nucleo

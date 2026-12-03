@@ -1,0 +1,124 @@
+"""Exercise the installed picker with an external commit producer."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import threading
+import uuid
+
+from support import quote, wait_for
+
+
+def run(kak, kakrc):
+    example = Path(__file__).resolve().parents[1] / 'examples/commits'
+    with tempfile.TemporaryDirectory(prefix='picker-command-source-') as directory:
+        root = Path(directory)
+        project = root / 'project'
+        project.mkdir()
+        (root / 'kak').mkdir()
+        (root / 'kak/kakrc').symlink_to(kakrc)
+        env = dict(os.environ, XDG_CONFIG_HOME=str(root))
+
+        def git(*args):
+            return subprocess.check_output(['git', *args], cwd=project, env=env, text=True).strip()
+
+        git('init', '-q')
+        git('config', 'user.name', 'Picker Test')
+        git('config', 'user.email', 'picker@example.test')
+        git('commit', '-q', '--allow-empty', '-m', 'first root commit')
+        first = git('rev-parse', 'HEAD')
+        git('commit', '-q', '--allow-empty', '-m', "second 'quoted' subject", '-m', 'Body β marker')
+        second = git('rev-parse', 'HEAD')
+        provider = json.loads((example / 'provider.json').read_text())
+        provider['source']['command'] = [sys.executable, str(example / 'commits.py')]
+        config = root / 'commits.json'
+        config.write_text(json.dumps(provider))
+        session = 'command-picker-' + uuid.uuid4().hex[:10]
+        ready, result = (root / name for name in ('ready', 'result'))
+        process = subprocess.Popen(
+            [kak, '-ui', 'json', '-s', session, '-e',
+             f'rename-client picker; echo -to-file {quote(ready)} ready'],
+            cwd=root, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True,
+        )
+        notices = []
+
+        def read():
+            for line in process.stdout:
+                event = json.loads(line)
+                if event['method'] == 'info_show':
+                    notices.append(json.dumps(event, ensure_ascii=False))
+
+        threading.Thread(target=read, daemon=True).start()
+
+        def send(command):
+            subprocess.run([kak, '-p', session],
+                           input=f'evaluate-commands -client picker {quote(command)}\n',
+                           env=env, text=True, check=True, timeout=5)
+
+        def get(expression):
+            result.unlink(missing_ok=True)
+            send(f'echo -to-file {quote(result)} -- {expression}')
+            wait_for(result.exists)
+            return result.read_text().strip()
+
+        def keys(value):
+            send(f'execute-keys -with-maps -with-hooks {quote(value)}')
+
+        try:
+            wait_for(ready.exists)
+            send(f'native-picker {quote(config)} {quote(project)}')
+            wait_for(lambda: get('%opt{native_picker_status}').startswith('2 / 2'))
+            assert get('%opt{native_picker_results}').split() == [second, first]
+            keys('quoted')
+            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
+            assert get('%opt{native_picker_results}') == second
+            keys('<ret>')
+            try:
+                wait_for(lambda: any('Body β marker' in message and second in message
+                                     for message in notices))
+            except AssertionError as error:
+                raise AssertionError((notices, get('%val{bufname}'))) from error
+            wait_for(lambda: not get('%val{bufname}').startswith('*native-picker-'))
+
+            # Native JSON arrays need no line-oriented adapter. Arguments are
+            # literal even with shell syntax; output rows may carry extra fields.
+            literal = "$(not-a-command) ' β"
+            provider['source']['format'] = 'json'
+            provider['source']['command'] = [
+                sys.executable, '-c',
+                'import json,sys; print(json.dumps([dict(id="a", commit=sys.argv[1], '
+                'label="array row", message="", extra=2)]))',
+                literal,
+            ]
+            config.write_text(json.dumps(provider))
+            send(f'native-picker {quote(config)}')
+            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
+            assert get('%opt{native_picker_results}') == literal
+            keys('<esc>')
+            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            keys('<esc>')
+            wait_for(lambda: not get('%val{bufname}').startswith('*native-picker-'))
+
+            provider['source']['command'] = [
+                sys.executable, '-c',
+                'import json; print(json.dumps([dict(id="a", commit="x", label="x", message="")] * 2))',
+            ]
+            config.write_text(json.dumps(provider))
+            send(f'native-picker {quote(config)}')
+            wait_for(lambda: 'nonempty, unique id' in get('%opt{native_picker_status}'))
+            assert get('%opt{native_picker_results}') == ''
+        finally:
+            try:
+                send('kill!')
+            except subprocess.SubprocessError:
+                process.terminate()
+            process.wait(timeout=5)
+    print('command sources: commit filtering and action, JSON arrays, literal argv, duplicate IDs')
+
+
+if __name__ == '__main__':
+    run(*sys.argv[1:])

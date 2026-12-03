@@ -23,7 +23,7 @@ def run(kak, plugin):
             env[key] = str(path)
         for test in ('action_snapshot.py', 'highlights.py'):
             subprocess.run([sys.executable, '-B', tests / test], env=env, check=True)
-        for test in ('pickers.py', 'previews.py', 'buffers.py'):
+        for test in ('pickers.py', 'previews.py', 'buffers.py', 'command_sources.py'):
             subprocess.run([sys.executable, '-B', tests / test, kak, rc], env=env, check=True)
         if plugin != '--autoload':
             subprocess.run([sys.executable, '-B', tests / 'failures.py', kak, Path(plugin).resolve()],

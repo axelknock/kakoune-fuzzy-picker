@@ -19,7 +19,7 @@ from transport import KAK, call, quote
 import providers
 import definitions
 import records
-from sources import SOURCES
+from sources import resolve
 
 NUCLEO = Path(__file__).with_name('nucleo-helper-util')
 PREVIEW_COMMAND = 'native-picker-event preview'
@@ -133,7 +133,7 @@ def right_preview(row, candidate, left_width, markup):
 def start(args):
     reference, directory, session, client, origin, selections, main, limit, preview = args
     definition = definitions.load(reference)
-    resolver = SOURCES[definition['source']].RESOLVE
+    resolver = resolve(definition['source']).RESOLVE
     if directory and resolver is None:
         raise RuntimeError('This picker source does not use a directory')
     project = str(resolver(directory)) if resolver else None
@@ -219,7 +219,7 @@ class Picker:
         self.load_started = False
         self.failure = None
         self.definition = self.state["definition"]
-        self.source = SOURCES[self.definition["source"]]
+        self.source = resolve(self.definition["source"])
         self.error_title = self.definition["item"] + " picker failed"
         self.dataset_revision = 0
         self.entries = {}
@@ -278,8 +278,8 @@ class Picker:
 
     def load(self):
         try:
-            entries = [records.row(record, self.source, self.definition)
-                       for record in self.source.collect(self.state, self.root)]
+            collected = self.source.collect(self.state, self.root)
+            entries = records.rows(collected, self.source, self.definition)
             self.incoming.put(('loaded', entries))
         except (OSError, RuntimeError) as error:
             item = self.definition['item']
@@ -546,6 +546,7 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
             if 'args' in action:
                 validate_targets = getattr(self.source, 'validate_targets', None)
                 steps = validate_targets(paths) if validate_targets else []
+                steps.append('try ' + quote(restore))
                 steps.extend(selected_target_commands(action, entries))
                 invoke = '\n'.join(steps)
             elif action.get('input') == 'selections':

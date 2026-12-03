@@ -10,3 +10,13 @@ The picker, not the source, chooses what to show, match, or pass to actions.
 from . import buffers, files
 
 SOURCES = {'files': files, 'buffers': buffers}
+
+
+def resolve(spec):
+    if isinstance(spec, dict):
+        from .command import CommandSource
+
+        return CommandSource(spec)
+    if isinstance(spec, str) and spec in SOURCES:
+        return SOURCES[spec]
+    raise RuntimeError(f'Invalid picker definition source: {spec!r}')

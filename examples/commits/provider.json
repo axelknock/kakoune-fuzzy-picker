@@ -1,0 +1,17 @@
+{
+  "source": {
+    "command": ["python3", "/absolute/path/to/commits.py"],
+    "fields": ["commit", "label", "message"],
+    "target": "commit"
+  },
+  "matching": "text",
+  "preview": "none",
+  "display": "{label}",
+  "match_on": "{label}",
+  "label": "Commits",
+  "item": "Commit",
+  "actions": {
+    "show": { "command": "info", "args": ["--", "{message}"] }
+  },
+  "default": "show"
+}

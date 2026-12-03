@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 
 from records import field_ref
-from sources import SOURCES
+from sources import resolve
 
 IDENTIFIER = re.compile(r'[A-Za-z][A-Za-z0-9_-]*\Z')
 
@@ -20,10 +20,10 @@ LEGACY_ACTIONS = {
 }
 
 
-def normalize_action(source, name, action):
+def normalize_action(source_spec, source, name, action):
     if isinstance(action, str) and action in LEGACY_ACTIONS:
         old_source, action_data = LEGACY_ACTIONS[action]
-        if source != old_source:
+        if source_spec != old_source:
             raise RuntimeError(f'Action {action!r} does not match the picker source')
         return action_data
 
@@ -37,7 +37,7 @@ def normalize_action(source, name, action):
             raise RuntimeError(f'Action {name!r} args must include a whole field reference such as "{{selection}}"')
         for arg in args:
             field = field_ref(arg)
-            if field is not None and field != 'selection' and field not in SOURCES[source].FIELDS:
+            if field is not None and field != 'selection' and field not in source.FIELDS:
                 raise RuntimeError(f'Unknown field {field!r} in action {name!r}')
         return action
 
@@ -48,7 +48,7 @@ def normalize_action(source, name, action):
         raise RuntimeError(f'Action {name!r} must name a native-picker-user-* Kakoune command, without arguments')
     if action.get('input', 'arguments') not in ('arguments', 'selections'):
         raise RuntimeError(f'Action {name!r} input must be "arguments" or "selections"')
-    if action.get('input') == 'selections' and not SOURCES[source].SELECTION_INPUT:
+    if action.get('input') == 'selections' and not source.SELECTION_INPUT:
         raise RuntimeError(f'Action {name!r} selection input requires a file provider')
     return action
 
@@ -64,13 +64,9 @@ def load(reference):
     required = {'source', 'preview', 'matching', 'label', 'item', 'actions', 'default'}
     if not isinstance(raw, dict) or required - raw.keys() or raw.keys() - required - {'preview_on_start', 'display', 'match_on'}:
         raise RuntimeError('Picker definition requires source, preview, matching, label, item, actions, and default')
-    for key, values in (
-        ('source', tuple(SOURCES)),
-        ('matching', ('path', 'text')),
-    ):
-        if raw[key] not in values:
-            raise RuntimeError(f'Invalid picker definition {key}: {raw[key]!r}')
-    source = SOURCES[raw['source']]
+    source = resolve(raw['source'])
+    if raw['matching'] not in ('path', 'text'):
+        raise RuntimeError(f'Invalid picker definition matching: {raw["matching"]!r}')
     if raw['preview'] not in ('none', source.PREVIEW):
         raise RuntimeError('The preview strategy does not match the picker source')
     for key, default in (('display', source.DISPLAY), ('match_on', source.DISPLAY)):
@@ -93,7 +89,7 @@ def load(reference):
     for name, action in actions.items():
         if not IDENTIFIER.fullmatch(name):
             raise RuntimeError(f'Invalid picker action name: {name!r}')
-        actions[name] = normalize_action(raw['source'], name, action)
+        actions[name] = normalize_action(raw['source'], source, name, action)
     if not isinstance(raw['default'], str) or raw['default'] not in actions:
         raise RuntimeError('The default picker action must name a defined action')
     return dict(raw, preview_on_start=starts)
