@@ -5,7 +5,7 @@
   "label": "Files",
   "item": "File",
   "actions": {
-    "open": "open-file"
+    "open": {"command": "edit", "args": ["-existing", "--", "{selection}"]}
   },
   "default": "open"
 }

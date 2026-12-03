@@ -131,23 +131,49 @@ bundled [file](libexec/providers/files.json) and [buffer](libexec/providers/buff
 JSON definitions. They use the same format as custom pickers and need no
 user configuration. To customize one, copy a definition to a location you
 trust outside the projects you browse and pass its absolute path explicitly.
-No project configuration is discovered automatically.
+Providers can run Kakoune commands. Only load definitions you trust; project
+configuration is never discovered automatically.
+
+### Back up selected files
+
+Save this provider as `files-with-backup.json`. Enter still opens files as
+usual; `backup` is a separate action.
 
 ```json
 {
   "source": "files",
   "matching": "path",
   "preview": "file",
-  "preview_on_start": "inherit",
-  "label": "Workspace",
+  "label": "Files",
   "item": "File",
   "actions": {
-    "visit": "open-file",
-    "report": { "command": "native-picker-user-report" }
+    "open": { "command": "edit", "args": ["-existing", "--", "{selection}"] },
+    "backup": { "command": "source", "args": ["/absolute/path/backup.kak", "{selection}"] }
   },
-  "default": "visit"
+  "default": "open"
 }
 ```
+
+Save this as `backup.kak` at the path in the provider. Kakoune's `source`
+passes the selected path as `$1` in the shell block. The picker runs the
+script once per selected file; there is no command to define in your
+`kakrc`.
+
+```kak
+evaluate-commands %sh{
+  file=$1
+  cp -- "$file" "$file.bak" ||
+    printf '%s\n' "fail 'Copy failed; see *debug*'"
+}
+```
+
+Run `:native-picker /absolute/path/files-with-backup.json`, filter the files,
+and press Escape once. Use Kakoune selections to mark the rows you want, then
+run `:native-picker-action backup`. For example, selecting the row for
+`notes.txt` copies the file on disk to `notes.txt.bak` beside it. Existing
+backups can be overwritten.
+
+### Provider fields
 
 - `source` is `files` or `buffers`. Only the file source accepts an optional
   directory. `matching` is `path` for Nucleo's path-aware scoring or `text`
@@ -156,29 +182,23 @@ No project configuration is discovered automatically.
   disable it. The optional `preview_on_start` is `true`, `false`, or
   `"inherit"` (the default, using the invoking buffer's Kakoune option).
 - `label` names the prompt; `item` names the targets in errors.
-- `actions` is a map of names to `"open-file"` for files,
-  `"switch-buffer"` for buffers, or a user command as in the example.
-  `default` is a key in that map. Enter runs only that action.
+- `actions` maps names to Kakoune commands. `default` names the action
+  that Enter runs. No extra keys are bound by default.
 
-For this example, define a harmless Kakoune command that displays its arguments:
+With `"args"`, the picker runs the command once per selected result.
+Put `"{selection}"` in the argument list where the exact path or buffer
+name belongs. It is passed as one argument, not interpolated into code.
+The file provider uses `edit -existing`; the buffer provider uses
+`{ "command": "buffer", "args": ["--", "{selection}"] }`.
+The main result runs last and stays visible when opening files or buffers.
 
-```kak
-define-command -params 1.. native-picker-user-report %{
-  echo -- %arg{@}
-}
-```
+Actions use the result rows your selections touch. Preview-only rows
+are ignored. A `native-picker-user-` command without `"args"` runs once
+in the original buffer with all selected targets as arguments. With
+`"input": "selections"`, a file action instead runs once in a temporary
+Kakoune buffer with one selection per path and takes no arguments.
 
-Run `:native-picker /absolute/path/workspace-picker.json [directory]`.
-After freezing the results with Escape, run `:native-picker-action report`
-on your selection, or use that command in a mapping. It does not install
-any new default keys. Each selected target is passed as its own exact
-argument, with the main selection last. The custom command runs in the
-original buffer and closes the picker on success. Preview-only rows are
-never targets. Custom commands must use the reserved `native-picker-user-`
-prefix, take positional arguments, and treat them as data, not shell or
-Kakoune code.
-
-## Use the results in your own commands
+## How to use results you get from the picker
 
 The picker buffer exposes `native_picker_results` as a Kakoune string list.
 It contains the exact targets in display order, up to the picker limit:
@@ -186,41 +206,12 @@ absolute paths in the file picker, exact Kakoune buffer names in the buffer
 picker. It is independent of your selections.
 It is empty before the first results arrive, for an invalid regex, and
 when there are no matches. Escape freezes the displayed list so you can
-use it from normal mode. Other picker buffers have separate lists.
+use it from normal mode. Each picker instance has its own results list.
 
 Pass `%opt{native_picker_results}` **unquoted** to a command to keep each value
 as its own argument, even if it contains whitespace or a newline. A Kakoune
 command can forward `%arg{@}` unquoted; a shell expansion can read `"$@"`.
 Do not join the values into a shell command.
-
-For example, define this read-only command, filter the **file** list, press
-Escape once, and run the command below. It shows the proposed old and new
-names without renaming anything.
-
-```kak
-:preview-uppercase-extensions %opt{native_picker_results}
-```
-
-```kak
-define-command -params 0.. preview-uppercase-extensions %{
-  evaluate-commands %sh{
-    python3 - "$@" <<'PYTHON'
-import os
-import sys
-
-changes = []
-for path in sys.argv[1:]:
-    stem, extension = os.path.splitext(path)
-    target = stem + extension.upper()
-    if target != path:
-        changes.append(repr(path) + " -> " + repr(target))
-
-report = "\n".join(changes) or "No extensions would change."
-print("info -title 'Dry run' -- '" + report.replace("'", "''") + "'")
-PYTHON
-  }
-}
-```
 
 ## Alternatives
 

@@ -42,6 +42,28 @@ def physical_line(line, after, size):
 
 
 
+def filename_selections(paths):
+    """Build disjoint selections over raw paths, with the main selection first."""
+    ranges = []
+    line = 1
+    for path in paths:
+        prefix = path[:-1]
+        last = line + prefix.count('\n')
+        column = len(prefix.rsplit('\n', 1)[-1].encode()) + 1
+        ranges.append(f'{line}.1,{last}.{column}')
+        line += path.count('\n') + 2
+    return '\n\n'.join(paths), ' '.join(ranges[-1:] + ranges[:-1])
+
+
+def selected_target_commands(action, paths):
+    """Substitute only whole arguments; filenames never become Kakoune code."""
+    return [
+        action['command'] + ' ' + ' '.join(
+            quote(path if argument == '{selection}' else argument) for argument in action['args'])
+        for path in paths
+    ]
+
+
 def displayed_ranges(row, ranges):
     """Translate matcher UTF-8 offsets into Kakoune's escaped display columns."""
     raw, text = row['match_text'], row['text']
@@ -492,40 +514,51 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
             indices.append(main)
         return [rows[i - 1] for i in indices]
 
+    def run_on_filename_selections(self, paths, command):
+        scratch_name = self.state['name'] + '-selections'
+        scratch = quote(scratch_name)
+        body, selections = filename_selections(paths)
+        prepare = ('edit -scratch ' + scratch + '\n'
+                   + 'set-register z ' + quote(body) + '\n'
+                   + 'execute-keys ' + quote('"zP') + '\n'
+                   + 'select ' + selections + '\n' + command)
+        run = 'evaluate-commands -draft -no-hooks -save-regs z ' + quote(prepare)
+        remove = f'delete-buffer! -- {scratch}'
+        cleanup = 'try ' + quote(remove) + '; fail -- %val{error}'
+        return ['try ' + quote(run) + ' catch ' + quote(cleanup), remove]
+
     def finish(self, entries=None, action=None):
-        targets = [quote(entry['target']) for entry in entries or []]
-        commands = []
-        if action == 'switch-buffer':
-            # Resolve all names before leaving; a closed buffer is not a file to reopen.
-            commands.extend(f'evaluate-commands -no-hooks -draft -buffer {target} nop'
-                            for target in targets)
-        if action is None or isinstance(action, dict):
-            selections = self.state['selections'].split()
-            if self.state['main'] in selections:
-                selections.remove(self.state['main'])
-                selections.insert(0, self.state['main'])
-            restore = f'buffer -- {quote(self.state["origin"])}; select ' + ' '.join(selections)
-            if isinstance(action, dict):
-                # Run in the originating context without moving out of the picker on failure.
-                invoke = restore + '\n' + action['command'] + ' ' + ' '.join(targets)
-                commands.append('try ' + quote(invoke) + ' catch ' + quote(
-                    f'buffer -- {quote(self.state["name"])}; fail -- %val{{error}}'))
-                commands.append(f'evaluate-commands -draft -buffer {quote(self.state["name"])} '
-                                '%{ remove-hooks buffer native-picker }')
-            else:
-                commands.append('remove-hooks buffer native-picker')
-                commands.append(f'try {quote(restore)} catch %{{ edit -scratch *scratch* }}')
+        paths = [entry['target'] for entry in entries or []]
+        picker = quote(self.state['name'])
+        selections = self.state['selections'].split()
+        if self.state['main'] in selections:
+            selections.remove(self.state['main'])
+            selections.insert(0, self.state['main'])
+        origin = quote(self.state['origin'])
+        restore = f'buffer -- {origin}; select ' + ' '.join(selections)
+        if action is None:
+            commands = ['remove-hooks buffer native-picker',
+                        f'try {quote(restore)} catch %{{ edit -scratch *scratch* }}']
         else:
-            command = {'switch-buffer': 'buffer', 'open-file': 'edit -existing'}[action]
-            picker = quote(self.state['name'])
-            invoke = '\n'.join(f'{command} -- {target}' for target in targets)
-            # Earlier targets can already be open if a later one fails. Return
-            # to the picker with its hooks intact so the error stays visible.
+            if 'args' in action:
+                steps = []
+                if self.definition['source'] == 'buffers':
+                    # A stale buffer result must not switch to any other buffer.
+                    steps.extend('evaluate-commands -no-hooks -draft ' + quote(f'buffer -- {quote(path)}')
+                                 for path in paths)
+                steps.extend(selected_target_commands(action, paths))
+                invoke = '\n'.join(steps)
+            elif action.get('input') == 'selections':
+                check = f'evaluate-commands -no-hooks -draft -buffer {origin} nop'
+                steps = self.run_on_filename_selections(paths, action['command'])
+                invoke = '\n'.join([check, *steps, restore])
+            else:
+                invoke = restore + '\n' + action['command'] + ' ' + ' '.join(map(quote, paths))
+            # A failing action returns to the same picker, ready for a retry.
             recover = f'try %{{ buffer -- {picker} }}; fail -- %val{{error}}'
-            commands.append('try ' + quote(invoke) + ' catch ' + quote(recover))
-            commands.append(f'evaluate-commands -draft -buffer {picker} '
-                            '%{ remove-hooks buffer native-picker }')
-        commands.append(f'delete-buffer! -- {quote(self.state["name"])}')
+            commands = ['try ' + quote(invoke) + ' catch ' + quote(recover),
+                        f'evaluate-commands -draft -buffer {picker} %{{ remove-hooks buffer native-picker }}']
+        commands.append(f'delete-buffer! -- {picker}')
         self.rpc('\n'.join(commands))
         self.alive = False
 

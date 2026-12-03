@@ -5,7 +5,7 @@
   "label": "Buffers",
   "item": "Buffer",
   "actions": {
-    "open": "switch-buffer"
+    "open": {"command": "buffer", "args": ["--", "{selection}"]}
   },
   "default": "open"
 }

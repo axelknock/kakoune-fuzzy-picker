@@ -312,9 +312,17 @@ def run(kak, kakrc):
             send(f'buffer {quote(source)}')
             send('define-command -params 1.. native-picker-user-snapshot %{ snapshot-picker-args %arg{@} }')
             definition = root / 'workspace-picker.json'
+            visits = root / 'visits.jsonl'
+            append = ('import json, sys; from pathlib import Path; '
+                      'Path(sys.argv[1]).open("a").write(json.dumps(sys.argv[2:]) + chr(10))')
+            send(f'define-command -params 2 record-visit %{{ evaluate-commands %sh{{ '
+                 f'python3 -c {shlex.quote(append)} {shlex.quote(str(visits))} "$@" }} }}')
+            open_action = dict(command='edit', args=['-existing', '--', '{selection}'])
+            record_action = dict(command='record-visit', args=['one fixed arg', '{selection}'])
             spec = dict(source='files', preview='file', preview_on_start=True, matching='text',
                         label='Workspace', item='Path',
-                        actions={'report': {'command': 'native-picker-user-snapshot'}, 'visit': 'open-file'},
+                        actions={'report': {'command': 'native-picker-user-snapshot'},
+                                 'visit': open_action, 'record': record_action},
                         default='report')
             definition.write_text(json.dumps(spec))
             send(f'native-picker {quote(definition)} {quote(project)}')
@@ -354,6 +362,71 @@ def run(kak, kakrc):
             assert get('%val{bufname}').startswith('*native-picker-')
             send('native-picker-cancel')
             wait_for(lambda: get('%val{buffile}') == str(source))
+            send(f'native-picker {quote(definition)} {quote(project)}')
+            filtered(b'picked_', 2)
+            paths = result_paths()
+            keys(b'\x1b')
+            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            send('select 1.2,1.2 2.2,2.2; native-picker-action record')
+            wait_for(lambda: get('%val{buffile}') == str(source))
+            assert [json.loads(line) for line in visits.read_text().splitlines()] == [
+                ['one fixed arg', paths[1]], ['one fixed arg', paths[0]]]
+            assert not get('%val{bufname}').startswith('*native-picker-')
+            print('PASS: one declarative command per selected path, with exact arguments and main result last')
+            trailing = project / 'picked_trailing-\r\n\n'
+            trailing.write_text('TRAILING_NEWLINE\n')
+            backup_script = root / "backup ' once.kak"
+            backup_script.write_text(r"""evaluate-commands %sh{
+                file=$1
+                cp -- "$file" "$file.bak" ||
+                    printf '%s\n' "fail 'Copy failed'"
+            }""")
+            backup_action = dict(command='source', args=[str(backup_script), '{selection}'])
+            assert not any(Path(str(path) + '.bak').exists() for path in [*files, trailing])
+            definition.write_text(json.dumps(dict(spec, actions={
+                'backup': backup_action, 'visit': open_action}, default='visit')))
+            send('set-register z original-register')
+            send(f'native-picker {quote(definition)} {quote(project)}')
+            filtered(b'picked_', 3)
+            paths = result_paths()
+            keys(b'\x1b')
+            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            rows = [paths.index(str(path)) + 1 for path in (files[1], trailing)]
+            send('select ' + ' '.join(f'{row}.2,{row}.2' for row in rows))
+            send('native-picker-action backup')
+            wait_for(lambda: get('%val{buffile}') == str(source))
+            for path in (files[1], trailing):
+                copy = Path(str(path) + '.bak')
+                assert copy.read_bytes() == path.read_bytes()
+                copy.unlink()
+            assert not Path(str(files[0]) + '.bak').exists()
+            assert get('%reg{z}') == 'original-register'
+            assert '-selections' not in get('%val{buflist}')
+            trailing.unlink()
+            send('define-command native-picker-user-reject %{ snapshot-picker-args %val{selection}; fail "selection action rejected" }')
+            definition.write_text(json.dumps(dict(spec, actions={
+                'reject': dict(command='native-picker-user-reject', input='selections')},
+                default='reject')))
+            send(f'native-picker {quote(definition)} {quote(project)}')
+            filtered(b'picked_', 2)
+            keys(b'\x1b')
+            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            picker_name = get('%val{bufname}')
+            selections = get('%val{selections_desc}')
+            main_path = result_paths()[0]
+            args_file.unlink()
+            send('native-picker-action reject')
+            wait_for(lambda: b'selection action rejected' in output)
+            assert json.loads(args_file.read_text()) == [main_path]
+            args_file.unlink()
+            assert get('%val{bufname}') == picker_name
+            assert get('%val{selections_desc}') == selections
+            assert get('%reg{z}') == 'original-register'
+            assert '-selections' not in get('%val{buflist}')
+            send('native-picker-cancel')
+            wait_for(lambda: get('%val{buffile}') == str(source))
+            print('PASS: source gets one exact filename and backs up only selected rows; failed actions keep selections')
+
             invalid = dict(spec, actions={'report': {'command': 'echo injected'}})
             definition.write_text(json.dumps(invalid))
             error.unlink(missing_ok=True)

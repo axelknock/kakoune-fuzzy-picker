@@ -118,6 +118,14 @@ def run(kak, kakrc):
             assert get('%val{modified}') == 'true'
             assert source.read_text() == 'ON_DISK\n'
             assert get('%val{buflist}').find('notes') >= 0
+            comma = '*comma, scratch*'
+            send(f'edit -scratch {quote(comma)}; buffer {quote(origin)}; native-picker-buffers')
+            wait_for(lambda: comma in targets())
+            keys('comma')
+            wait_for(lambda: targets() == [comma])
+            keys('<ret>')
+            wait_for(lambda: get('%val{bufname}') == comma)
+            send(f'buffer {quote(origin)}; delete-buffer -- {quote(comma)}')
             stale = '*vanishes-after-listing*'
             send(f'edit -scratch {quote(stale)}; buffer {quote(origin)}; native-picker-buffers')
             wait_for(lambda: stale in targets())
