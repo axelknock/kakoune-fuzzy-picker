@@ -10,14 +10,15 @@ Add the picker to your flake inputs:
 
 ```nix
 inputs.kakoune-fuzzy-picker = {
-  url = "git+https://github.com/axelknock/kakoune-fuzzy-picker.git?ref=main";
+  url = "github:axelknock/kakoune-fuzzy-picker";
   inputs.nixpkgs.follows = "nixpkgs";
 };
 ```
 
 Pass `inputs` to your Home Manager modules via `extraSpecialArgs`
-(`home-manager.extraSpecialArgs` in NixOS or nix-darwin). In your Home
-Manager module:
+(`home-manager.extraSpecialArgs` in NixOS or nix-darwin).
+
+In your Home Manager module:
 
 ```nix
 { inputs, pkgs, ... }:
@@ -30,21 +31,6 @@ Manager module:
   };
 }
 ```
-
-Rebuild as usual. Home Manager loads the plugin automatically. While the
-repository is private, Git must be able to authenticate to GitHub.
-
-Manage each provider separately to leave room for hand-written files alongside it:
-
-```nix
-xdg = {
-  enable = true;
-  configFile."kfp/providers/commits.json".source = ./commits.json;
-};
-```
-
-For a provider that runs a helper, put its executable on `PATH` or put an
-absolute Nix store path in the provider's command array.
 
 ### Manually
 
@@ -79,14 +65,14 @@ Or symlink the installed plugin **directory** into an existing
   without losing your selection.
 - Cancel from selection mode to return to the original buffer and selections.
 
-### Pick files
+### Pick files (builtin)
 
 - `:fuzzy-picker-files` lists files from the Git root, or the current directory
   outside a worktree. Pass a directory to narrow it: `:fuzzy-picker-files src`.
 - Includes hidden files, respects ripgrep ignore rules, and skips Git metadata.
 - Filenames must be UTF-8.
 
-### Pick buffers
+### Pick buffers (builtin)
 
 - `:fuzzy-picker-buffers` lists open buffers, current buffer first, picker
   buffers excepted.
