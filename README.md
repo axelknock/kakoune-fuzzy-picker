@@ -199,6 +199,8 @@ Filter, switch to selection mode, select the files, and run
 This copies each selected file to a sibling ending in `.bak`, overwriting any
 previous backup with that name.
 
+![Backup screencast: fuzzy-find drafts, select two files, and verify their .bak copies](docs/backup-demo.gif)
+
 ### Preview a result
 
 Use `"preview": "{message}"` to show a field already in the row, or compose
