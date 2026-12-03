@@ -105,6 +105,35 @@ def run(kak, kakrc):
                 raise AssertionError((notices, get('%val{bufname}'))) from error
             wait_for(lambda: not get('%val{bufname}').startswith('*native-picker-'))
 
+            # A computed action must leave the editor responsive and must not
+            # dispatch an old selection after the editor has moved on.
+            started, release = root / 'started', root / 'release'
+            provider['computed']['slow'] = {'argv': [
+                sys.executable, '-c',
+                'import pathlib,sys,time; start,release=map(pathlib.Path,sys.argv[1:3]); '
+                'start.touch(); '
+                'exec("while not release.exists(): time.sleep(.01)"); '
+                'print("ACTION_VALUE "+sys.argv[3])',
+                str(started), str(release), '{commit}',
+            ]}
+            provider['actions']['slow'] = {'kakoune': ['info', '--', '{slow}']}
+            config.write_text(json.dumps(provider))
+            send(f'native-picker {quote(config)} {quote(project)}')
+            wait_for(lambda: get('%opt{native_picker_status}').startswith('4 / 4'))
+            keys('<esc>')
+            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            send('select 1.1,1.1; native-picker-action slow')
+            wait_for(started.exists)
+            send('select 2.1,2.1')
+            assert get('%val{cursor_line}') == '2'
+            release.touch()
+            wait_for(lambda: any('Picker selection changed' in message for message in notices))
+            assert not any('ACTION_VALUE' in message for message in notices)
+            assert get('%val{bufname}').startswith('*native-picker-')
+            send('native-picker-action slow')
+            wait_for(lambda: any('ACTION_VALUE' in message for message in notices))
+            wait_for(lambda: not get('%val{bufname}').startswith('*native-picker-'))
+
             # Native JSON arrays need no line-oriented adapter. Arguments are
             # literal even with shell syntax; output rows may carry extra fields.
             literal = "$(not-a-command) ' β"

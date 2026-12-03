@@ -16,6 +16,7 @@ import threading
 import time
 
 from transport import KAK, call, quote
+import actions
 import previews
 import definitions
 import records
@@ -233,6 +234,8 @@ class Picker:
             self.definition['preview'], self.definition['computed'], self.state, self.root,
             lambda result: self.incoming.put(('preview-result', result)))
         self.helper = None
+        self.action_pending = None
+        self.action_thread = None
 
     def start_matcher(self):
         self.helper = subprocess.Popen([NUCLEO], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -243,7 +246,8 @@ class Picker:
         with tempfile.TemporaryDirectory(dir=self.root) as directory:
             call(self.state, commands, Path(directory))
 
-    def guarded(self, commands, *, epoch=None, revision=None, line=None, selection_state=None):
+    def guarded(self, commands, *, epoch=None, revision=None, line=None, selection_state=None,
+                action_event=None):
         checks = [f'[ "$kak_bufname" = {shlex.quote(self.state["name"])} ]']
         if epoch is not None:
             checks += ['[ "$kak_opt_native_picker_filtering" = true ]',
@@ -256,10 +260,17 @@ class Picker:
             checks += [f'[ "$kak_selections_desc" = {shlex.quote(selection_state["selections"])} ]',
                        f'[ "$kak_opt_native_picker_gap_after" = {selection_state["gap_after"]} ]',
                        f'[ "$kak_opt_native_picker_gap_size" = {selection_state["gap_size"]} ]']
+        if action_event is not None:
+            checks += ['[ "$kak_opt_native_picker_filtering" = false ]',
+                       f'[ "$kak_opt_native_picker_epoch" = {action_event["epoch"]} ]']
         with tempfile.TemporaryDirectory(dir=self.root) as directory:
             path = Path(directory) / 'commands'
             path.write_text(commands)
-            shell = 'if ' + ' && '.join(checks) + '; then cat ' + shlex.quote(str(path)) + '; fi'
+            shell = 'if ' + ' && '.join(checks) + '; then cat ' + shlex.quote(str(path))
+            if action_event is not None:
+                stale = "fail 'Picker selection changed; run the action again'"
+                shell += "; else printf '%s\\n' " + shlex.quote(stale)
+            shell += '; fi'
             self.rpc('evaluate-commands %sh{' + shell + '}')
 
     def write(self, message):
@@ -530,17 +541,53 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
         cleanup = 'try ' + quote(remove) + '; fail -- %val{error}'
         return ['try ' + quote(run) + ' catch ' + quote(cleanup), remove]
 
-    def finish(self, entries=None, action=None):
-        self.preview.close()
-        self.preview_target = None
-        computed = self.definition['computed']
-        if action and 'args' in action:
-            names = dict.fromkeys(records.field_ref(argument) for argument in action['args'])
-            used = {name: computed[name] for name in names if name in computed}
-            if used:
-                entries = [dict(entry, fields=dict(entry['fields'], **{
-                    name: previews.resolve_value(spec, self.state, self.root, entry['fields'])
-                    for name, spec in used.items()})) for entry in entries]
+    def start_action(self, entries, action, event):
+        if self.action_pending is not None:
+            return
+        needed = actions.computed_arguments(action, self.definition['computed'])
+        if not needed:
+            self.finish(entries, action)
+            return
+
+        cancel = threading.Event()
+        self.action_pending = cancel
+        self.invalidate_preview()
+
+        def run():
+            prepared = error = None
+            try:
+                prepared = actions.prepare_entries(entries, needed, self.state, self.root, cancel)
+            except actions.CommandCancelled:
+                pass
+            except Exception as failure:
+                error = str(failure)
+            finally:
+                self.incoming.put(('action-ready', (cancel, event, action, prepared, error)))
+
+        self.action_thread = threading.Thread(target=run, daemon=True)
+        self.action_thread.start()
+
+    def cancel_action(self):
+        if self.action_pending is not None:
+            self.action_pending.set()
+
+    def action_ready(self, result):
+        cancel, event, action, entries, error = result
+        if self.action_pending is not cancel:
+            return
+        self.action_pending = None
+        if cancel.is_set() or self.filtering or not self.current_results(event):
+            return
+        try:
+            if error is not None:
+                raise RuntimeError(error)
+            self.finish(entries, action, event=event)
+        except (OSError, RuntimeError) as failure:
+            self.guarded(f'info -- {quote(str(failure))}')
+            if self.preview_enabled:
+                self.guarded('native-picker-refresh-preview')
+
+    def finish(self, entries=None, action=None, *, event=None):
         paths = [entry['target'] for entry in entries or []]
         picker = quote(self.state['name'])
         selections = self.state['selections'].split()
@@ -570,7 +617,14 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
             commands = ['try ' + quote(invoke) + ' catch ' + quote(recover),
                         f'evaluate-commands -draft -buffer {picker} %{{ remove-hooks buffer native-picker }}']
         commands.append(f'delete-buffer! -- {picker}')
-        self.rpc('\n'.join(commands))
+        commands = '\n'.join(commands)
+        if event is None:
+            self.rpc(commands)
+        else:
+            self.guarded(commands, revision=event['revision'], line=event['line'],
+                         selection_state=event, action_event=event)
+        self.preview.close()
+        self.preview_target = None
         self.alive = False
 
     def current_results(self, event):
@@ -584,6 +638,7 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
             return
         action = event['action']
         if action == 'query':
+            self.cancel_action()
             self.filtering = True
             self.epoch, self.query = event['epoch'], event['query']
             shown = self.snapshots.get(event['revision'])
@@ -623,12 +678,14 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
             elif not self.current_results(event):
                 self.guarded("echo -markup '{Information}Results are not current; press i and wait for the filter'")
             elif entries:
-                self.finish(entries, selected_action)
+                self.start_action(entries, selected_action, event)
             else:
                 self.guarded("echo -markup '{Information}No result selected; press i to filter'")
         elif action == 'cancel':
+            self.cancel_action()
             self.finish()
         elif action == 'abandon':
+            self.cancel_action()
             self.alive = False
         elif action == 'toggle-preview' and self.definition['preview'] is not None:
             self.preview_enabled = not self.preview_enabled
@@ -643,7 +700,7 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
             self.preview_bottom = not self.preview_bottom
             self.preview_target = None
             self.clear_preview(event, refresh=True)
-        elif action == 'preview' and self.preview_enabled:
+        elif action == 'preview' and self.preview_enabled and self.action_pending is None:
             self.show_preview(event)
 
     def serve(self, listener):
@@ -669,6 +726,9 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
                             self.guarded(f'info -- {quote(str(error))}')
             while self.alive and not self.incoming.empty():
                 kind, value = self.incoming.get()
+                if kind == 'action-ready':
+                    self.action_ready(value)
+                    continue
                 if self.failure:
                     continue
                 if kind == 'preview-result':
@@ -697,6 +757,7 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
                         self.incoming.put(('error', value['message']))
                 elif kind == 'error':
                     self.failure = value
+                    self.cancel_action()
                     self.invalidate_preview()
                     self.loaded = False
                     self.snapshots.clear()
@@ -738,6 +799,9 @@ def serve(root):
     finally:
         if picker:
             picker.alive = False
+            picker.cancel_action()
+            if picker.action_thread is not None:
+                picker.action_thread.join(timeout=1)
             picker.preview.close()
             # Scratch buffers belong to the controller, including after disconnects.
             cleanup = (f'evaluate-commands -draft -buffer {quote(picker.state["name"])} '
