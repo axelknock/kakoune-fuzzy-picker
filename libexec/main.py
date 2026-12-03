@@ -23,11 +23,11 @@ import records
 from sources import resolve
 
 NUCLEO = Path(__file__).with_name('nucleo-helper-util')
-PREVIEW_COMMAND = 'native-picker-event preview'
+PREVIEW_COMMAND = 'fuzzy-picker-event preview'
 # A dedicated themed face and heavier glyph keep the boundary visible on blank rows.
 PREVIEW_DIVIDER = '┃'
 BOTTOM_DIVIDER = '━'
-BOTTOM_NAV = 'hook -group native-picker-bottom buffer NormalKey [jk] %{ native-picker-skip-preview %val{hook_param} }'
+BOTTOM_NAV = 'hook -group fuzzy-picker-bottom buffer NormalKey [jk] %{ fuzzy-picker-skip-preview %val{hook_param} }'
 
 SELECTION = re.compile(r'(\d+)\.(\d+),(\d+)\.(\d+)')
 
@@ -148,7 +148,7 @@ def start(args):
         raise RuntimeError('Picker requires the Python wcwidth package.') from error
     limit = max(1, int(limit))
     root = Path(tempfile.mkdtemp(prefix='kak-pick-', dir='/tmp'))
-    name = '*native-picker-' + root.name + '*'
+    name = '*fuzzy-picker-' + root.name + '*'
     state = dict(session=session, client=client, origin=origin, selections=selections,
                  main=main, definition=definition, project=project, limit=limit, name=name, preview=preview)
     (root / 'state').write_text(json.dumps(state))
@@ -180,30 +180,30 @@ def start(args):
             shutil.rmtree(root, ignore_errors=True)
             raise RuntimeError(message or 'Picker did not start')
         time.sleep(0.005)
-    commands = [f'edit -scratch {quote(name)}', 'set-option buffer filetype native-picker',
+    commands = [f'edit -scratch {quote(name)}', 'set-option buffer filetype fuzzy-picker',
                 'set-option buffer readonly true', 'set-option window autocomplete %{}',
-                f'set-option buffer native_picker_socket {quote(root / "socket")}',
-                f'set-option buffer native_picker_owner {quote(client)}',
-                'set-option buffer native_picker_query %{#}',
-                'set-option buffer native_picker_results',
-                f"set-option buffer native_picker_preview_command {quote(PREVIEW_COMMAND if preview else 'nop')}",
-                f'set-option buffer native_picker_title {quote(definition["label"] + "> ")}',
-                'set-option buffer native_picker_status Loading…',
-                "set-option window modelinefmt '%opt{native_picker_title} %opt{native_picker_status}'",
-                'add-highlighter buffer/picker-matches ranges native_picker_matches',
-                'add-highlighter buffer/picker-active-row ranges native_picker_active_row',
+                f'set-option buffer fuzzy_picker_socket {quote(root / "socket")}',
+                f'set-option buffer fuzzy_picker_owner {quote(client)}',
+                'set-option buffer fuzzy_picker_query %{#}',
+                'set-option buffer fuzzy_picker_results',
+                f"set-option buffer fuzzy_picker_preview_command {quote(PREVIEW_COMMAND if preview else 'nop')}",
+                f'set-option buffer fuzzy_picker_title {quote(definition["label"] + "> ")}',
+                'set-option buffer fuzzy_picker_status Loading…',
+                "set-option window modelinefmt '%opt{fuzzy_picker_title} %opt{fuzzy_picker_status}'",
+                'add-highlighter buffer/picker-matches ranges fuzzy_picker_matches',
+                'add-highlighter buffer/picker-active-row ranges fuzzy_picker_active_row',
                 'add-highlighter buffer/picker-wrap wrap',
-                'add-highlighter buffer/picker-preview flag-lines Default native_picker_preview',
-                'add-highlighter buffer/picker-preview-right replace-ranges native_picker_preview_right',
-                "map buffer normal i ':native-picker-filter<ret>'",
-                "map buffer normal <ret> ':native-picker-accept<ret>'",
-                "map buffer normal <esc> ':native-picker-cancel<ret>'",
-                "map buffer normal p ':native-picker-toggle-preview<ret>'",
-                "map buffer normal P ':native-picker-event cycle-preview-placement<ret>'",
-                "hook -group native-picker buffer NormalIdle .* %{ native-picker-refresh-preview }",
-                "hook -group native-picker buffer WinResize .* %{ set-option buffer native_picker_preview_right %val{timestamp}; evaluate-commands -client %opt{native_picker_owner} %{ native-picker-refresh-preview } }",
-                "hook -once -group native-picker buffer BufClose .* %{ native-picker-event abandon }",
-                'native-picker-filter']
+                'add-highlighter buffer/picker-preview flag-lines Default fuzzy_picker_preview',
+                'add-highlighter buffer/picker-preview-right replace-ranges fuzzy_picker_preview_right',
+                "map buffer normal i ':fuzzy-picker-filter<ret>'",
+                "map buffer normal <ret> ':fuzzy-picker-accept<ret>'",
+                "map buffer normal <esc> ':fuzzy-picker-cancel<ret>'",
+                "map buffer normal p ':fuzzy-picker-toggle-preview<ret>'",
+                "map buffer normal P ':fuzzy-picker-event cycle-preview-placement<ret>'",
+                "hook -group fuzzy-picker buffer NormalIdle .* %{ fuzzy-picker-refresh-preview }",
+                "hook -group fuzzy-picker buffer WinResize .* %{ set-option buffer fuzzy_picker_preview_right %val{timestamp}; evaluate-commands -client %opt{fuzzy_picker_owner} %{ fuzzy-picker-refresh-preview } }",
+                "hook -once -group fuzzy-picker buffer BufClose .* %{ fuzzy-picker-event abandon }",
+                'fuzzy-picker-filter']
     print('\n'.join(commands))
 
 
@@ -250,19 +250,19 @@ class Picker:
                 action_event=None):
         checks = [f'[ "$kak_bufname" = {shlex.quote(self.state["name"])} ]']
         if epoch is not None:
-            checks += ['[ "$kak_opt_native_picker_filtering" = true ]',
-                       f'[ "$kak_opt_native_picker_epoch" = {epoch} ]']
+            checks += ['[ "$kak_opt_fuzzy_picker_filtering" = true ]',
+                       f'[ "$kak_opt_fuzzy_picker_epoch" = {epoch} ]']
         if revision is not None:
-            checks += [f'[ "$kak_opt_native_picker_revision" = {shlex.quote(str(revision))} ]']
+            checks += [f'[ "$kak_opt_fuzzy_picker_revision" = {shlex.quote(str(revision))} ]']
         if line is not None:
             checks += [f'[ "$kak_cursor_line" = {line} ]']
         if selection_state is not None:
             checks += [f'[ "$kak_selections_desc" = {shlex.quote(selection_state["selections"])} ]',
-                       f'[ "$kak_opt_native_picker_gap_after" = {selection_state["gap_after"]} ]',
-                       f'[ "$kak_opt_native_picker_gap_size" = {selection_state["gap_size"]} ]']
+                       f'[ "$kak_opt_fuzzy_picker_gap_after" = {selection_state["gap_after"]} ]',
+                       f'[ "$kak_opt_fuzzy_picker_gap_size" = {selection_state["gap_size"]} ]']
         if action_event is not None:
-            checks += ['[ "$kak_opt_native_picker_filtering" = false ]',
-                       f'[ "$kak_opt_native_picker_epoch" = {action_event["epoch"]} ]']
+            checks += ['[ "$kak_opt_fuzzy_picker_filtering" = false ]',
+                       f'[ "$kak_opt_fuzzy_picker_epoch" = {action_event["epoch"]} ]']
         with tempfile.TemporaryDirectory(dir=self.root) as directory:
             path = Path(directory) / 'commands'
             path.write_text(commands)
@@ -318,20 +318,20 @@ class Picker:
                                         valid=response['type'] == 'matches',
                                         dataset_revision=self.dataset_revision, matches=matches)
         commands = self.replace_rows(rows, matches)
-        commands += ('remove-hooks buffer native-picker-bottom\n'
+        commands += ('remove-hooks buffer fuzzy-picker-bottom\n'
                      'try %{ add-highlighter buffer/picker-wrap wrap }\n')
         commands += f'''
 select 1.1,1.1
-set-option buffer native_picker_rows {len(rows)}
-set-option buffer native_picker_preview %val{{timestamp}}
-set-option buffer native_picker_preview_right %val{{timestamp}}
-set-option buffer native_picker_revision {quote(revision)}
-set-option buffer native_picker_status {quote(status)}
-native-picker-mark-active
-set-option buffer native_picker_results {targets}
+set-option buffer fuzzy_picker_rows {len(rows)}
+set-option buffer fuzzy_picker_preview %val{{timestamp}}
+set-option buffer fuzzy_picker_preview_right %val{{timestamp}}
+set-option buffer fuzzy_picker_revision {quote(revision)}
+set-option buffer fuzzy_picker_status {quote(status)}
+fuzzy-picker-mark-active
+set-option buffer fuzzy_picker_results {targets}
 '''
         if self.preview_enabled:
-            commands += 'native-picker-refresh-preview\n'
+            commands += 'fuzzy-picker-refresh-preview\n'
         self.guarded(commands, epoch=self.epoch)
 
     def replace_rows(self, rows, matches, after=0, size=0):
@@ -342,16 +342,16 @@ set-option buffer native_picker_results {targets}
         highlights = []
         for row, start, end in matches:
             line = physical_line(row, after, size)
-            highlights.append(quote(f'{line}.{start},{line}.{end}|NativePickerMatch'))
+            highlights.append(quote(f'{line}.{start},{line}.{end}|FuzzyPickerMatch'))
         return f'''evaluate-commands -draft -no-hooks -save-regs '"' %{{
 set-option buffer readonly false
 set-register '"' %file{{{contents}}}
 execute-keys '%R'
 set-option buffer readonly true
 }}
-set-option buffer native_picker_gap_after {after}
-set-option buffer native_picker_gap_size {size}
-set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
+set-option buffer fuzzy_picker_gap_after {after}
+set-option buffer fuzzy_picker_gap_size {size}
+set-option buffer fuzzy_picker_matches %val{{timestamp}} {' '.join(highlights)}
 '''
 
     def resize_preview_region(self, snapshot, event, after, size, top):
@@ -392,9 +392,9 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
             commands += (f'evaluate-commands -draft -no-hooks %{{ select {top}.1,{top}.1; '
                          'execute-keys vt }\n')
         elif old_size:
-            commands += ('remove-hooks buffer native-picker-bottom\n'
+            commands += ('remove-hooks buffer fuzzy-picker-bottom\n'
                          'try %{ add-highlighter buffer/picker-wrap wrap }\n')
-        return commands + 'native-picker-mark-active\n'
+        return commands + 'fuzzy-picker-mark-active\n'
 
     def invalidate_preview(self):
         self.preview.reset()
@@ -446,8 +446,8 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
             markup = literal_markup(fit_column(value, width - 1))
             flags.append(quote(display_spec(f'{panel_start + offset + 1}.1+0', '{Default}' + markup)))
         commands = self.resize_preview_region(snapshot, event, after, size, top)
-        commands += ('set-option buffer native_picker_preview %val{timestamp}\n'
-                     'set-option buffer native_picker_preview_right %val{timestamp} '
+        commands += ('set-option buffer fuzzy_picker_preview %val{timestamp}\n'
+                     'set-option buffer fuzzy_picker_preview_right %val{timestamp} '
                      + ' '.join(flags))
         self.guarded(commands, revision=revision, line=line, selection_state=event)
 
@@ -456,9 +456,9 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
         snapshot = self.snapshots.get(event['revision'])
         if event['gap_size'] and snapshot:
             commands = self.resize_preview_region(snapshot, event, 0, 0, 1)
-        commands += 'native-picker-clear-preview\n'
+        commands += 'fuzzy-picker-clear-preview\n'
         if refresh:
-            commands += 'native-picker-refresh-preview\n'
+            commands += 'fuzzy-picker-refresh-preview\n'
         self.guarded(commands, revision=event['revision'], selection_state=event)
 
     def show_preview(self, event):
@@ -474,8 +474,8 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
         if side != self.preview_side:
             self.preview_side = side
             self.preview_target = None
-            self.guarded('native-picker-clear-preview')
-            self.guarded('native-picker-refresh-preview')
+            self.guarded('fuzzy-picker-clear-preview')
+            self.guarded('fuzzy-picker-refresh-preview')
             return
         height = event['height']
         width = event['width'] if side == 'left' else min(event['width'], event['text_width'])
@@ -486,7 +486,7 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
         rows = self.snapshots.get(revision, {}).get('rows', [])
         if width < 24 or height < 3:
             self.invalidate_preview()
-            self.guarded('native-picker-clear-preview', revision=revision)
+            self.guarded('fuzzy-picker-clear-preview', revision=revision)
             return
         column = min(width - 16, max(8, width * max(10, min(70, event['preview_width'])) // 100))
         content = self.preview_lines(self.snapshots.get(revision, {}), event, line, height)
@@ -501,10 +501,10 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
             else:
                 candidate = rows[row - 1]['text'] if row <= len(rows) else ''
                 flags.extend(right_preview(row, candidate, width - column, '{Default}' + markup))
-        option = 'native_picker_preview' if side == 'left' else 'native_picker_preview_right'
-        commands = (f'native-picker-pad-preview {top + height - 1}\n'
-                    'set-option buffer native_picker_preview %val{timestamp}\n'
-                    'set-option buffer native_picker_preview_right %val{timestamp}\n'
+        option = 'fuzzy_picker_preview' if side == 'left' else 'fuzzy_picker_preview_right'
+        commands = (f'fuzzy-picker-pad-preview {top + height - 1}\n'
+                    'set-option buffer fuzzy_picker_preview %val{timestamp}\n'
+                    'set-option buffer fuzzy_picker_preview_right %val{timestamp}\n'
                     f'set-option buffer {option} %val{{timestamp}} '
                     + ' '.join(quote(flag) for flag in flags))
         self.guarded(commands, revision=revision, line=line)
@@ -585,7 +585,7 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
         except (OSError, RuntimeError) as failure:
             self.guarded(f'info -- {quote(str(failure))}')
             if self.preview_enabled:
-                self.guarded('native-picker-refresh-preview')
+                self.guarded('fuzzy-picker-refresh-preview')
 
     def finish(self, entries=None, action=None, *, event=None):
         paths = [entry['target'] for entry in entries or []]
@@ -597,7 +597,7 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
         origin = quote(self.state['origin'])
         restore = f'buffer -- {origin}; select ' + ' '.join(selections)
         if action is None:
-            commands = ['remove-hooks buffer native-picker',
+            commands = ['remove-hooks buffer fuzzy-picker',
                         f'try {quote(restore)} catch %{{ edit -scratch *scratch* }}']
         else:
             if 'args' in action:
@@ -615,7 +615,7 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
             # A failing action returns to the same picker, ready for a retry.
             recover = f'try %{{ buffer -- {picker} }}; fail -- %val{{error}}'
             commands = ['try ' + quote(invoke) + ' catch ' + quote(recover),
-                        f'evaluate-commands -draft -buffer {picker} %{{ remove-hooks buffer native-picker }}']
+                        f'evaluate-commands -draft -buffer {picker} %{{ remove-hooks buffer fuzzy-picker }}']
         commands.append(f'delete-buffer! -- {picker}')
         commands = '\n'.join(commands)
         if event is None:
@@ -646,11 +646,11 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
             if (shown and shown['query'] == self.query
                     and shown['dataset_revision'] == self.dataset_revision):
                 # The editor already has these results. Repainting would reset its selection.
-                self.guarded(f"set-option buffer native_picker_status {quote(shown['status'])}",
+                self.guarded(f"set-option buffer fuzzy_picker_status {quote(shown['status'])}",
                              epoch=self.epoch)
                 return
             if self.preview_target is not None and not event['gap_size']:
-                self.guarded('native-picker-clear-preview')
+                self.guarded('fuzzy-picker-clear-preview')
             self.invalidate_preview()
             if not self.load_started:
                 self.load_started = True
@@ -664,7 +664,7 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
             if self.definition['preview'] is not None:
                 status += ' · p: preview'
             status += ' · Esc: cancel'
-            self.guarded(f'set-option buffer native_picker_status {quote(self.failure or status)}')
+            self.guarded(f'set-option buffer fuzzy_picker_status {quote(self.failure or status)}')
         elif action in ('accept', 'named-action'):
             name = self.definition['default'] if action == 'accept' else event['argument']
             if self.filtering:
@@ -691,7 +691,7 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
             self.preview_enabled = not self.preview_enabled
             self.invalidate_preview()
             command = PREVIEW_COMMAND if self.preview_enabled else 'nop'
-            self.guarded(f'set-option buffer native_picker_preview_command {quote(command)}')
+            self.guarded(f'set-option buffer fuzzy_picker_preview_command {quote(command)}')
             if self.preview_enabled:
                 self.show_preview(event)
             else:
@@ -735,7 +735,7 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
                     if self.preview_enabled and self.preview.accept(value):
                         self.preview_target = None
                         # The editor supplies fresh row, size and selection data.
-                        self.guarded('native-picker-refresh-preview')
+                        self.guarded('fuzzy-picker-refresh-preview')
                 elif kind == 'loaded':
                     try:
                         self.start_matcher()
@@ -762,10 +762,10 @@ set-option buffer native_picker_matches %val{{timestamp}} {' '.join(highlights)}
                     self.loaded = False
                     self.snapshots.clear()
                     message = quote(value)
-                    self.guarded(f'set-option buffer native_picker_status {message}\n'
-                                 'set-option buffer native_picker_rows 0\n'
-                                 'set-option buffer native_picker_results\n'
-                                 'set-option buffer native_picker_preview_command nop\n'
+                    self.guarded(f'set-option buffer fuzzy_picker_status {message}\n'
+                                 'set-option buffer fuzzy_picker_rows 0\n'
+                                 'set-option buffer fuzzy_picker_results\n'
+                                 'set-option buffer fuzzy_picker_preview_command nop\n'
                                  "evaluate-commands -draft -no-hooks -save-regs '\"' "
                                  "%{ set-option buffer readonly false; execute-keys '%d'; set-option buffer readonly true }\n"
                                  f'echo -debug -- {message}\ninfo -title {quote(self.error_title)} -- {message}')
@@ -805,7 +805,7 @@ def serve(root):
             picker.preview.close()
             # Scratch buffers belong to the controller, including after disconnects.
             cleanup = (f'evaluate-commands -draft -buffer {quote(picker.state["name"])} '
-                       '%{ remove-hooks buffer native-picker }; '
+                       '%{ remove-hooks buffer fuzzy-picker }; '
                        f'delete-buffer! -- {quote(picker.state["name"])}')
             try:
                 subprocess.run([KAK, '-p', picker.state['session']],

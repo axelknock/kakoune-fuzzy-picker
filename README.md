@@ -41,7 +41,7 @@ Load the installed plugin from your `kakrc`:
 
 ```kak
 source %sh{
-  printf '%s/.local/share/kak/autoload/plugins/kakoune-fuzzy-picker/native-picker.kak\n' "$HOME"
+  printf '%s/.local/share/kak/autoload/plugins/kakoune-fuzzy-picker/fuzzy-picker.kak\n' "$HOME"
 }
 ```
 
@@ -62,14 +62,14 @@ Or symlink the installed plugin **directory** into an existing
 
 ### Pick files
 
-- `:native-picker-files` lists files from the Git root, or the current directory
-  outside a worktree. Pass a directory to narrow it: `:native-picker-files src`.
+- `:fuzzy-picker-files` lists files from the Git root, or the current directory
+  outside a worktree. Pass a directory to narrow it: `:fuzzy-picker-files src`.
 - Includes hidden files, respects ripgrep ignore rules, and skips Git metadata.
 - Filenames must be UTF-8.
 
 ### Pick buffers
 
-- `:native-picker-buffers` lists open buffers, current buffer first, picker
+- `:fuzzy-picker-buffers` lists open buffers, current buffer first, picker
   buffers excepted.
 - Previews show unsaved edits. The default action switches buffers without
   reading files from disk or closing buffers.
@@ -88,18 +88,18 @@ Everything after is filtered using the fuzzy filter algorithm.
 The prompt starts with `#` and the cursor after it. The first unescaped
 `#` separates the stages. Use `\#` inside the regex; slashes need no escaping.
 
-### Configure
+## Configuration
 
 Set these after loading the plugin:
 
 | Kakoune option | Default | Values |
 | --- | --- | --- |
-| `native_picker_limit` | `1000` | Maximum displayed results |
-| `native_picker_preview_on_start` | `false` | Set to `true` to open with preview |
-| `native_picker_preview_side` | `right` | `left` or `right` |
-| `native_picker_preview_width` | `45` | Side width, 10–70 percent |
+| `fuzzy_picker_limit` | `1000` | Maximum displayed results |
+| `fuzzy_picker_preview_on_start` | `false` | Set to `true` to open with preview |
+| `fuzzy_picker_preview_side` | `right` | `left` or `right` |
+| `fuzzy_picker_preview_width` | `45` | Side width, 10–70 percent |
 
-For example: `set-option global native_picker_preview_on_start true`.
+For example: `set-option global fuzzy_picker_preview_on_start true`.
 Preview follows the main selection. The preview and dividers aren't results.
 Toggling or moving the preview affects only the current picker.
 
@@ -108,17 +108,17 @@ Toggling or moving the preview affects only the current picker.
 Copy the bundled [file](libexec/providers/files.json) or
 [buffer](libexec/providers/buffers.json) definition to
 `$XDG_CONFIG_HOME/kfp/providers/NAME.json` (usually
-`~/.config/kfp/providers/NAME.json`). Run `:native-picker NAME [directory]`.
+`~/.config/kfp/providers/NAME.json`). Run `:fuzzy-picker NAME [directory]`.
 
 For a given name, the picker checks in order:
 
-- your config first,
-- `$XDG_CONFIG_DIRS`
-- bundled definitions
+1. Your config
+2. `$XDG_CONFIG_DIRS`
+3. Bundled definitions
 
 An invalid override reports an error rather than falling back.
 
-Use `:native-picker /absolute/path/provider.json` to open a particular
+Use `:fuzzy-picker /absolute/path/provider.json` to open a particular
 definition directly.
 
 **WARNING**: Providers can run arbitrary commands. Never load an untrusted
@@ -144,12 +144,11 @@ provider.
 ### Actions
 
 A `kakoune` action runs once per result your selections touch, main
-selection last. The array starts with a Kakoune command name. Each field
-reference takes one argument, not code.
+selection last. The array starts with a Kakoune command name.
 `"{selection}"` refers to the source's default target.
 
 Accept runs the default action. In selection mode, run any action by name
-with `:native-picker-action NAME`.
+with `:fuzzy-picker-action NAME`.
 
 ### Rebind selection-mode keys
 
@@ -159,9 +158,9 @@ example, this replaces the file picker's selection-mode accept key:
 
 ```kak
 define-command pick-project-files %{
-  native-picker-files
+  fuzzy-picker-files
   unmap buffer normal <ret>
-  map buffer normal <c-o> ':native-picker-action open<ret>'
+  map buffer normal <c-o> ':fuzzy-picker-action open<ret>'
 }
 ```
 
@@ -187,7 +186,7 @@ evaluate-commands %sh{
 ```
 
 Filter, switch to selection mode, select the files, and run
-`:native-picker-action backup`.
+`:fuzzy-picker-action backup`.
 This copies each selected file to a sibling ending in `.bak`, overwriting any
 previous backup with that name.
 
@@ -225,7 +224,7 @@ See the [Git commits example](examples/commits/provider.json).
 
 1. Copy the example and point its command at
    [`commits.py`](examples/commits/commits.py) with an absolute path.
-2. Run `:native-picker /absolute/path/provider.json [directory]`.
+2. Run `:fuzzy-picker /absolute/path/provider.json [directory]`.
 3. Filter by subject or short hash. In selection mode, toggle the preview to
    see the message and diff. Accept to show the full message.
 
@@ -233,7 +232,7 @@ The command runs in the current or supplied directory, without an implicit shell
 
 - Output: one JSON object per line (default), or an array with `"format": "json"`.
 - Each row needs a unique string `id` and a string for every declared field.
-- `target` names the field used for `{selection}` and `native_picker_results`.
+- `target` names the field used for `{selection}` and `fuzzy_picker_results`.
 
 If your tool already emits matching JSON, use it directly. To reshape
 it, use a script or an explicit `sh -c` pipeline with something like
@@ -241,11 +240,11 @@ it, use a script or an explicit `sh -c` pipeline with something like
 
 ## Use all displayed results
 
-Each picker instance has its own `native_picker_results` list. It includes
+Each picker instance has its own `fuzzy_picker_results` list. It includes
 all displayed targets in order, not just the selected rows.
 
 - Switch to selection mode to freeze the list.
-- Pass `%opt{native_picker_results}` unquoted to keep one argument per target.
+- Pass `%opt{fuzzy_picker_results}` unquoted to keep one argument per target.
 - A Kakoune command can forward unquoted `%arg{@}`; its shell block receives
   those values as `"$@"`.
 

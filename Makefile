@@ -13,7 +13,7 @@ matcher/target/release/nucleo-helper-util: matcher/Cargo.toml matcher/Cargo.lock
 
 install: $(MATCHER)
 	install -d "$(PLUGIN_DIR)/libexec/providers" "$(PLUGIN_DIR)/libexec/sources" "$(DESTDIR)$(PREFIX)/share/doc/kakoune-fuzzy-picker"
-	install -m 644 rc/native-picker.kak "$(PLUGIN_DIR)/"
+	install -m 644 rc/fuzzy-picker.kak "$(PLUGIN_DIR)/"
 	install -m 644 libexec/*.py "$(PLUGIN_DIR)/libexec/"
 	install -m 644 libexec/sources/*.py "$(PLUGIN_DIR)/libexec/sources/"
 	install -m 644 libexec/providers/*.json "$(PLUGIN_DIR)/libexec/providers/"
@@ -25,7 +25,7 @@ test: all
 	$(CARGO) test --locked --manifest-path matcher/Cargo.toml --target-dir matcher/target
 	@set -eu; stage=$$(mktemp -d); trap 'rm -rf "$$stage"' EXIT; \
 	  $(MAKE) --no-print-directory install PREFIX="$$stage/prefix"; \
-	  $(PYTHON) -B tests/run.py "$(KAK)" "$$stage/prefix/share/kak/autoload/plugins/kakoune-fuzzy-picker/native-picker.kak"
+	  $(PYTHON) -B tests/run.py "$(KAK)" "$$stage/prefix/share/kak/autoload/plugins/kakoune-fuzzy-picker/fuzzy-picker.kak"
 
 
 try: all
@@ -33,5 +33,5 @@ try: all
 	  $(MAKE) --no-print-directory install PREFIX="$$stage/prefix"; \
 	  mkdir -m 700 "$$stage/runtime"; \
 	  cd "$${PROJECT_DIR:-$$PWD}"; \
-	  XDG_RUNTIME_DIR="$$stage/runtime" $(KAK) -n -s native-picker-test \
-	    -e "source '$$stage/prefix/share/kak/autoload/plugins/kakoune-fuzzy-picker/native-picker.kak'; native-picker-files"
+	  XDG_RUNTIME_DIR="$$stage/runtime" $(KAK) -n -s fuzzy-picker-test \
+	    -e "source '$$stage/prefix/share/kak/autoload/plugins/kakoune-fuzzy-picker/fuzzy-picker.kak'; fuzzy-picker-files"

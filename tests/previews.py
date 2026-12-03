@@ -58,7 +58,7 @@ def run(kak, kakrc):
             process.stdin.flush()
 
         def open_picker(query):
-            send('native-picker-files')
+            send('fuzzy-picker-files')
             send('execute-keys ' + quote(query))
 
         def toggle():
@@ -104,10 +104,10 @@ def run(kak, kakrc):
             wait_for(lambda: get('%val{window_width}') == '120')
             send('face global StatusLine rgb:123456,default')
             open_picker('.txt')
-            wait_for(lambda: get('%opt{native_picker_status}').startswith('2 / 2'))
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('2 / 2'))
             assert 'PREVIEW' not in visible()
             move('<esc>')
-            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'false')
             toggle()
             wait_for(lambda: 'PREVIEW' in visible())
             draw = [event for event in events if event['method'] == 'draw'][-1]
@@ -136,12 +136,12 @@ def run(kak, kakrc):
                 if 'Preview' not in header or '.txt' not in header:
                     return None
                 return 'right' if header.index('Preview') > header.index('.txt') else 'left'
-            send('set-option buffer native_picker_preview_side left')
+            send('set-option buffer fuzzy_picker_preview_side left')
             move('<c-l>')
             wait_for(lambda: preview_position() == 'left')
             assert_divider(30)
             assert_plain_title()
-            send('set-option buffer native_picker_preview_side right')
+            send('set-option buffer fuzzy_picker_preview_side right')
             move('<c-l>')
             wait_for(lambda: preview_position() == 'right')
             first = 'FIRST_PREVIEW' if 'FIRST_PREVIEW' in visible() else 'SECOND_PREVIEW'
@@ -180,19 +180,19 @@ def run(kak, kakrc):
             assert 'PREVIEW' not in visible(), 'Disabled preview reopened'
             toggle()
             wait_for(lambda: 'PREVIEW' in visible())
-            revision = get('%opt{native_picker_revision}')
+            revision = get('%opt{fuzzy_picker_revision}')
             selections = get('%val{selections_desc} %val{selection_desc}')
             move('i')
-            wait_for(lambda: get('%opt{native_picker_filtering}') == 'true')
-            wait_for(lambda: get('%opt{native_picker_status}').startswith('2 / 2'))
-            assert get('%opt{native_picker_revision}') == revision
+            wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'true')
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('2 / 2'))
+            assert get('%opt{fuzzy_picker_revision}') == revision
             assert get('%val{selections_desc} %val{selection_desc}') == selections
             assert 'PREVIEW' in visible()
             send('execute-keys -with-maps <c-n><c-n><c-n>')
             wait_for(lambda: get('%val{cursor_line}') == '2')
             assert get('%val{cursor_line}') == '2', 'Prompt navigation reached preview padding'
             send('execute-keys <c-u>first')
-            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('1 / 1'))
             wait_for(lambda: 'FIRST_PREVIEW' in visible())
             move('<esc>')
             send(f'buffer {quote(source)}')
@@ -200,22 +200,22 @@ def run(kak, kakrc):
             assert 'Preview' not in visible()
             for action in ('accept', 'cancel'):
                 open_picker('.txt')
-                wait_for(lambda: get('%opt{native_picker_status}').startswith('2 / 2'))
+                wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('2 / 2'))
                 move('<esc>')
-                wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+                wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'false')
                 toggle()
                 wait_for(lambda: 'PREVIEW' in visible())
-                send('native-picker-' + action)
-                wait_for(lambda: not get('%val{bufname}').startswith('*native-picker-'))
+                send('fuzzy-picker-' + action)
+                wait_for(lambda: not get('%val{bufname}').startswith('*fuzzy-picker-'))
                 assert 'Preview' not in visible()
             long_file = root / ('long-' + '界' * 60 + '.txt')
             long_file.write_text('LONG_PREVIEW\n')
             resize(15, 100)
             wait_for(lambda: get('%val{window_width}') == '100')
             open_picker('long-')
-            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('1 / 1'))
             move('<esc>')
-            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'false')
             toggle()
             wait_for(lambda: 'LONG_PREVIEW' in visible())
             send(f'select 1.1,1.{len(long_file.name.encode())}')
@@ -229,15 +229,15 @@ def run(kak, kakrc):
             get('%val{selection_desc}')
             draw = [event for event in events if event['method'] == 'draw'][-1]
             assert draw['params'][1]['column'] < 60, draw
-            send('native-picker-accept')
+            send('fuzzy-picker-accept')
             wait_for(lambda: get('%val{buffile}') == str(long_file))
             for number in range(40):
                 (root / f'scroll-{number:02}.txt').write_text('SCROLL_PREVIEW\n')
             resize(15, 100)
             open_picker('scroll-')
-            wait_for(lambda: get('%opt{native_picker_status}').startswith('40 / 40'))
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('40 / 40'))
             move('<esc>')
-            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'false')
             toggle()
             wait_for(lambda: 'SCROLL_PREVIEW' in visible())
             move('ge')
@@ -248,52 +248,52 @@ def run(kak, kakrc):
                 draw = [event for event in events if event['method'] == 'draw'][-1]
                 return ''.join(atom['contents'] for atom in draw['params'][0][0])
             wait_for(lambda: 'Preview' in heading())
-            send('native-picker-cancel')
-            wait_for(lambda: not get('%val{bufname}').startswith('*native-picker-'))
+            send('fuzzy-picker-cancel')
+            wait_for(lambda: not get('%val{bufname}').startswith('*fuzzy-picker-'))
             send(f'buffer {quote(source)}; execute-keys iUNSAVED_MARKER<esc>')
             open_picker('first.txt')
-            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('1 / 1'))
             move('<esc>')
             toggle()
             wait_for(lambda: 'UNSAVED_MARKER' in visible())
             assert 'UNSAVED_MARKER' not in source.read_text()
-            send('native-picker-cancel')
+            send('fuzzy-picker-cancel')
             wait_for(lambda: get('%val{buffile}') == str(source))
-            send('set-option global native_picker_preview_on_start true')
+            send('set-option global fuzzy_picker_preview_on_start true')
             open_picker('first.txt')
-            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('1 / 1'))
             wait_for(lambda: 'UNSAVED_MARKER' in visible())
-            assert get('%opt{native_picker_filtering}') == 'true'
+            assert get('%opt{fuzzy_picker_filtering}') == 'true'
             move('<esc>')
             toggle()
-            wait_for(lambda: get('%opt{native_picker_preview_command}') == 'nop')
+            wait_for(lambda: get('%opt{fuzzy_picker_preview_command}') == 'nop')
             wait_for(lambda: 'UNSAVED_MARKER' not in visible())
-            assert get('%opt{native_picker_preview_on_start}') == 'true'
-            send('native-picker-cancel')
+            assert get('%opt{fuzzy_picker_preview_on_start}') == 'true'
+            send('fuzzy-picker-cancel')
             wait_for(lambda: get('%val{buffile}') == str(source))
             open_picker('first.txt')
-            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('1 / 1'))
             wait_for(lambda: 'UNSAVED_MARKER' in visible())
-            send('native-picker-cancel')
+            send('fuzzy-picker-cancel')
             wait_for(lambda: get('%val{buffile}') == str(source))
-            send('set-option buffer native_picker_preview_on_start false')
+            send('set-option buffer fuzzy_picker_preview_on_start false')
             open_picker('first.txt')
-            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
-            assert get('%opt{native_picker_preview_command}') == 'nop'
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('1 / 1'))
+            assert get('%opt{fuzzy_picker_preview_command}') == 'nop'
             assert 'UNSAVED_MARKER' not in visible()
-            send('native-picker-cancel')
+            send('fuzzy-picker-cancel')
             wait_for(lambda: get('%val{buffile}') == str(source))
             print('PASS: file preview default, per-instance toggle, reopen, and origin-buffer override')
-            send('unset-option buffer native_picker_preview_on_start')
+            send('unset-option buffer fuzzy_picker_preview_on_start')
             resize(14, 100)
             wait_for(lambda: get('%val{window_height}') == '14')
             open_picker('scroll-')
-            wait_for(lambda: get('%opt{native_picker_status}').startswith('40 / 40'))
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('40 / 40'))
             move('<esc>')
             wait_for(lambda: 'SCROLL_PREVIEW' in visible())
             first_selection = get('%val{selections_desc} %val{selection_desc}')
             move('P')
-            wait_for(lambda: int(get('%opt{native_picker_gap_size}')) >= 7)
+            wait_for(lambda: int(get('%opt{fuzzy_picker_gap_size}')) >= 7)
             assert get('%val{selections_desc} %val{selection_desc}') == first_selection
 
             def bottom_row():
@@ -320,26 +320,26 @@ def run(kak, kakrc):
             wait_for(lambda: get('%val{window_height} %val{window_width}') == '18 110')
             wait_for(lambda: bottom_row() == 10)
             assert_bottom_divider(9, 110)
-            after = int(get('%opt{native_picker_gap_after}'))
-            size = int(get('%opt{native_picker_gap_size}'))
+            after = int(get('%opt{fuzzy_picker_gap_after}'))
+            size = int(get('%opt{fuzzy_picker_gap_size}'))
             cursor = int(get('%val{cursor_line}'))
             logical = cursor - size if cursor > after + size else cursor
             move('P')
-            wait_for(lambda: get('%opt{native_picker_gap_size}') == '0')
+            wait_for(lambda: get('%opt{fuzzy_picker_gap_size}') == '0')
             assert int(get('%val{cursor_line}')) == logical
             move('P')
             wait_for(lambda: bottom_row() == 10)
             assert_bottom_divider(9, 110)
-            after = int(get('%opt{native_picker_gap_after}'))
+            after = int(get('%opt{fuzzy_picker_gap_after}'))
             send(f'select {after + 1}.1,{after + 1}.1')
             picker = get('%val{bufname}')
             move('<ret>')
             time.sleep(0.15)
             assert get('%val{bufname}') == picker, 'Preview-only row must not open a candidate'
             move('p')
-            wait_for(lambda: get('%opt{native_picker_gap_size}') == '0')
+            wait_for(lambda: get('%opt{fuzzy_picker_gap_size}') == '0')
             wait_for(lambda: 'SCROLL_PREVIEW' not in visible())
-            send('native-picker-cancel')
+            send('fuzzy-picker-cancel')
             wait_for(lambda: get('%val{buffile}') == str(source))
             print('PASS: bottom preview layout, scrolling, resizing, safe rows, and placement toggle')
             print('PASS: live main-selection preview, separate display column, multiple selections, resizing, filtering, and closing')
@@ -347,7 +347,7 @@ def run(kak, kakrc):
             if process.poll() is not None:
                 print('STDERR', process.stderr.read())
                 raise
-            print('CURRENT', get('%val{window_width} %val{window_range} %opt{native_picker_preview_command} %opt{native_picker_preview}'))
+            print('CURRENT', get('%val{window_width} %val{window_range} %opt{fuzzy_picker_preview_command} %opt{fuzzy_picker_preview}'))
             print('DRAW', visible())
             raise
         finally:

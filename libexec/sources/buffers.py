@@ -33,7 +33,7 @@ def collect(state, root):
             raise RuntimeError('A buffer name is not valid UTF-8') from error
     entries = {}
     for name, filetype in zip(fields[::2], fields[1::2]):
-        if name and filetype != 'native-picker':
+        if name and filetype != 'fuzzy-picker':
             entries[name] = dict(id=name, name=name, filetype=filetype)
     return sorted(entries.values(), key=lambda entry: entry['name'] != state['origin'])
 

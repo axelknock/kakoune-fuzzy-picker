@@ -89,26 +89,26 @@ def run(kak, kakrc):
             wait_for(ready.exists)
             process.stdin.write(json.dumps(dict(jsonrpc='2.0', method='resize', params=[32, 160])) + '\n')
             process.stdin.flush()
-            send(f'native-picker managed-commits {quote(project)}')
-            wait_for(lambda: get('%opt{native_picker_status}').startswith('4 / 4'))
-            assert get('%opt{native_picker_results}').split()[0] == merge
+            send(f'fuzzy-picker managed-commits {quote(project)}')
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('4 / 4'))
+            assert get('%opt{fuzzy_picker_results}').split()[0] == merge
             keys('<esc>')
-            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'false')
             keys('p')
             wait_for(lambda: draw and 'MERGE_DESCRIPTION' in draw and 'FIRST_PARENT_DIFF_MARKER' in draw)
             keys('p')
             keys('i')
-            wait_for(lambda: get('%opt{native_picker_filtering}') == 'true')
+            wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'true')
             keys('quoted')
-            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
-            assert get('%opt{native_picker_results}') == second
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('1 / 1'))
+            assert get('%opt{fuzzy_picker_results}') == second
             keys('<ret>')
             try:
                 wait_for(lambda: any('Body β marker' in message and second in message
                                      for message in notices))
             except AssertionError as error:
                 raise AssertionError((notices, get('%val{bufname}'))) from error
-            wait_for(lambda: not get('%val{bufname}').startswith('*native-picker-'))
+            wait_for(lambda: not get('%val{bufname}').startswith('*fuzzy-picker-'))
 
             # A computed action must leave the editor responsive and must not
             # dispatch an old selection after the editor has moved on.
@@ -123,21 +123,21 @@ def run(kak, kakrc):
             ]}
             provider['actions']['slow'] = {'kakoune': ['info', '--', '{slow}']}
             config.write_text(json.dumps(provider))
-            send(f'native-picker {quote(config)} {quote(project)}')
-            wait_for(lambda: get('%opt{native_picker_status}').startswith('4 / 4'))
+            send(f'fuzzy-picker {quote(config)} {quote(project)}')
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('4 / 4'))
             keys('<esc>')
-            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
-            send('select 1.1,1.1; native-picker-action slow')
+            wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'false')
+            send('select 1.1,1.1; fuzzy-picker-action slow')
             wait_for(started.exists)
             send('select 2.1,2.1')
             assert get('%val{cursor_line}') == '2'
             release.touch()
             wait_for(lambda: any('Picker selection changed' in message for message in notices))
             assert not any('ACTION_VALUE' in message for message in notices)
-            assert get('%val{bufname}').startswith('*native-picker-')
-            send('native-picker-action slow')
+            assert get('%val{bufname}').startswith('*fuzzy-picker-')
+            send('fuzzy-picker-action slow')
             wait_for(lambda: any('ACTION_VALUE' in message for message in notices))
-            wait_for(lambda: not get('%val{bufname}').startswith('*native-picker-'))
+            wait_for(lambda: not get('%val{bufname}').startswith('*fuzzy-picker-'))
 
             # Native JSON arrays need no line-oriented adapter. Arguments are
             # literal even with shell syntax; output rows may carry extra fields.
@@ -150,22 +150,22 @@ def run(kak, kakrc):
                 literal,
             ]
             manual.write_text(json.dumps(provider))
-            send(f'native-picker handwritten {quote(project)}')
-            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
-            assert get('%opt{native_picker_results}') == literal
+            send(f'fuzzy-picker handwritten {quote(project)}')
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('1 / 1'))
+            assert get('%opt{fuzzy_picker_results}') == literal
             keys('<esc>')
-            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'false')
             keys('<esc>')
-            wait_for(lambda: not get('%val{bufname}').startswith('*native-picker-'))
+            wait_for(lambda: not get('%val{bufname}').startswith('*fuzzy-picker-'))
 
             provider['source']['command'] = [
                 sys.executable, '-c',
                 'import json; print(json.dumps([dict(id="a", commit="x", label="x", message="")] * 2))',
             ]
             config.write_text(json.dumps(provider))
-            send(f'native-picker {quote(config)}')
-            wait_for(lambda: 'nonempty, unique id' in get('%opt{native_picker_status}'))
-            assert get('%opt{native_picker_results}') == ''
+            send(f'fuzzy-picker {quote(config)}')
+            wait_for(lambda: 'nonempty, unique id' in get('%opt{fuzzy_picker_status}'))
+            assert get('%opt{fuzzy_picker_results}') == ''
         finally:
             try:
                 send('kill!')

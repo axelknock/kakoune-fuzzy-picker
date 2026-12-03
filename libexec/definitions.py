@@ -115,9 +115,9 @@ def normalize_action(source_spec, source, name, action, fields):
 
     if (not isinstance(action, dict) or action.keys() not in ({'command'}, {'command', 'input'})
             or not isinstance(action['command'], str)
-            or not action['command'].startswith('native-picker-user-')
+            or not action['command'].startswith('fuzzy-picker-user-')
             or not IDENTIFIER.fullmatch(action['command'])):
-        raise RuntimeError(f'Action {name!r} must name a native-picker-user-* Kakoune command, without arguments')
+        raise RuntimeError(f'Action {name!r} must name a fuzzy-picker-user-* Kakoune command, without arguments')
     if action.get('input', 'arguments') not in ('arguments', 'selections'):
         raise RuntimeError(f'Action {name!r} input must be "arguments" or "selections"')
     if action.get('input') == 'selections' and not source.SELECTION_INPUT:

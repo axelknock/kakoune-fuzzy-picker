@@ -11,7 +11,7 @@ from support import quote
 
 def run(kak, plugin):
     tests = Path(__file__).resolve().parent
-    with tempfile.TemporaryDirectory(prefix='kak-native-picker-tests-') as temp:
+    with tempfile.TemporaryDirectory(prefix='kak-fuzzy-picker-tests-') as temp:
         root = Path(temp)
         rc = root / 'fixture.kak'
         rc.write_text('' if plugin == '--autoload' else 'source ' + quote(Path(plugin).resolve()))

@@ -61,7 +61,7 @@ def run(kak, kakrc):
 
         def targets():
             args.unlink(missing_ok=True)
-            send('capture-buffer-results %opt{native_picker_results}')
+            send('capture-buffer-results %opt{fuzzy_picker_results}')
             wait_for(args.exists)
             return json.loads(args.read_text())
 
@@ -77,40 +77,40 @@ def run(kak, kakrc):
                  f'python3 -c {shlex.quote(dump)} {shlex.quote(str(args))} "$@" }} }}')
             send(f'execute-keys iUNSAVED_FILE_MARKER<esc>; '
                  f'edit -scratch {quote(scratch)}; execute-keys iSCRATCH_MARKER<esc>; '
-                 f'edit -scratch {quote(hidden)}; set-option buffer filetype native-picker; buffer {quote(origin)}')
-            send('native-picker-buffers')
+                 f'edit -scratch {quote(hidden)}; set-option buffer filetype fuzzy-picker; buffer {quote(origin)}')
+            send('fuzzy-picker-buffers')
             wait_for(lambda: origin in targets())
             all_names = targets()
             assert all_names[0] == origin, all_names
             assert scratch in all_names, all_names
             assert hidden not in all_names and not any('unopened.txt' in n for n in all_names)
-            assert not any(n.startswith('*native-picker-kak-pick-') for n in all_names)
-            assert get('%opt{native_picker_title}').startswith('Buffers>')
-            assert get('%opt{native_picker_preview_command}') == 'nop'
+            assert not any(n.startswith('*fuzzy-picker-kak-pick-') for n in all_names)
+            assert get('%opt{fuzzy_picker_title}').startswith('Buffers>')
+            assert get('%opt{fuzzy_picker_preview_command}') == 'nop'
             keys('notes')
             wait_for(lambda: targets() == [scratch])
             keys('<esc>')
-            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'false')
             keys('p')
             wait_for(lambda: 'SCRATCH_MARKER' in visible())
             assert '┃' in visible()
-            send('set-option buffer native_picker_preview_side left')
+            send('set-option buffer fuzzy_picker_preview_side left')
             keys('<c-l>')
             wait_for(lambda: '┃' in visible() and visible().index('Preview') < visible().index('┃'))
             before = get('%val{selections_desc}')
             keys('P')
-            wait_for(lambda: int(get('%opt{native_picker_gap_size}')) > 0)
+            wait_for(lambda: int(get('%opt{fuzzy_picker_gap_size}')) > 0)
             wait_for(lambda: 'SCRATCH_MARKER' in visible())
             assert get('%val{selections_desc}') == before
             keys('<ret>')
             wait_for(lambda: get('%val{bufname}') == scratch)
 
-            send('native-picker-buffers')
+            send('fuzzy-picker-buffers')
             wait_for(lambda: scratch in targets())
             keys('.rs')
             wait_for(lambda: targets() == [origin])
             keys('<esc>')
-            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'false')
             keys('p')
             wait_for(lambda: 'UNSAVED_FILE_MARKER' in visible())
             keys('<ret>')
@@ -119,7 +119,7 @@ def run(kak, kakrc):
             assert source.read_text() == 'ON_DISK\n'
             assert get('%val{buflist}').find('notes') >= 0
             comma = '*comma, scratch*'
-            send(f'edit -scratch {quote(comma)}; buffer {quote(origin)}; native-picker-buffers')
+            send(f'edit -scratch {quote(comma)}; buffer {quote(origin)}; fuzzy-picker-buffers')
             wait_for(lambda: comma in targets())
             keys('comma')
             wait_for(lambda: targets() == [comma])
@@ -127,12 +127,12 @@ def run(kak, kakrc):
             wait_for(lambda: get('%val{bufname}') == comma)
             send(f'buffer {quote(origin)}; delete-buffer -- {quote(comma)}')
             stale = '*vanishes-after-listing*'
-            send(f'edit -scratch {quote(stale)}; buffer {quote(origin)}; native-picker-buffers')
+            send(f'edit -scratch {quote(stale)}; buffer {quote(origin)}; fuzzy-picker-buffers')
             wait_for(lambda: stale in targets())
             keys('vanishes-after-listing')
             wait_for(lambda: targets() == [stale])
             keys('<esc>')
-            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'false')
             send(f'delete-buffer -- {quote(stale)}')
             picker = get('%val{bufname}')
             keys('<ret>')
@@ -140,38 +140,38 @@ def run(kak, kakrc):
             assert get('%val{bufname}') == picker
             keys('<esc>')
             wait_for(lambda: get('%val{bufname}') == origin)
-            send('set-option buffer native_picker_preview_on_start true; native-picker-buffers')
+            send('set-option buffer fuzzy_picker_preview_on_start true; fuzzy-picker-buffers')
             wait_for(lambda: origin in targets())
             wait_for(lambda: 'Preview' in visible() and 'UNSAVED_FILE_MARKER' in visible())
-            assert get('%opt{native_picker_filtering}') == 'true'
+            assert get('%opt{fuzzy_picker_filtering}') == 'true'
             keys('<esc>')
             keys('p')
-            wait_for(lambda: get('%opt{native_picker_preview_command}') == 'nop')
+            wait_for(lambda: get('%opt{fuzzy_picker_preview_command}') == 'nop')
             wait_for(lambda: 'UNSAVED_FILE_MARKER' not in visible())
-            send('native-picker-cancel')
+            send('fuzzy-picker-cancel')
             wait_for(lambda: get('%val{bufname}') == origin)
-            assert get('%opt{native_picker_preview_on_start}') == 'true'
-            send('native-picker-buffers')
+            assert get('%opt{fuzzy_picker_preview_on_start}') == 'true'
+            send('fuzzy-picker-buffers')
             wait_for(lambda: origin in targets())
             wait_for(lambda: 'Preview' in visible() and 'UNSAVED_FILE_MARKER' in visible())
-            send('native-picker-cancel')
+            send('fuzzy-picker-cancel')
             wait_for(lambda: get('%val{bufname}') == origin)
             definition = root / 'buffers.json'
             definition.write_text(json.dumps(dict(
                 source='buffers', matching='text', preview='none', preview_on_start=True,
                 label='Named Buffers', item='Buffer', default='switch',
-                actions={'switch': 'switch-buffer', 'capture': {'command': 'native-picker-user-capture'}})))
-            send('define-command -params 1.. native-picker-user-capture %{ capture-buffer-results %arg{@} }')
-            send(f'native-picker {quote(definition)}')
+                actions={'switch': 'switch-buffer', 'capture': {'command': 'fuzzy-picker-user-capture'}})))
+            send('define-command -params 1.. fuzzy-picker-user-capture %{ capture-buffer-results %arg{@} }')
+            send(f'fuzzy-picker {quote(definition)}')
             wait_for(lambda: scratch in targets())
             keys('notes')
             wait_for(lambda: targets() == [scratch])
             keys('<esc>')
-            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'false')
             keys('p')
-            assert get('%opt{native_picker_preview_command}') == 'nop'
+            assert get('%opt{fuzzy_picker_preview_command}') == 'nop'
             args.unlink(missing_ok=True)
-            send('native-picker-action capture')
+            send('fuzzy-picker-action capture')
             wait_for(args.exists)
             assert json.loads(args.read_text()) == [scratch]
             wait_for(lambda: get('%val{bufname}') == origin)
@@ -181,7 +181,7 @@ def run(kak, kakrc):
                 label='By Filetype', item='Buffer', default='switch',
                 actions={'switch': {'command': 'buffer', 'args': ['--', '{name}']}})))
             send(f'buffer {quote(scratch)}; set-option buffer filetype test-record-kind; buffer {quote(origin)}')
-            send(f'native-picker {quote(definition)}')
+            send(f'fuzzy-picker {quote(definition)}')
             wait_for(lambda: scratch in targets())
             keys('test-record-kind')
             wait_for(lambda: targets() == [scratch])

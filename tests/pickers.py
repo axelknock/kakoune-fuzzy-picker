@@ -19,7 +19,7 @@ from support import quote, wait_for
 
 
 def run(kak, kakrc):
-    with tempfile.TemporaryDirectory(prefix='native-picker-test-') as directory:
+    with tempfile.TemporaryDirectory(prefix='fuzzy-picker-test-') as directory:
         root = Path(directory).resolve()
         config = root / 'config/kak'
         config.mkdir(parents=True)
@@ -37,7 +37,7 @@ def run(kak, kakrc):
         files = [project / "picked_'one.txt", project / 'picked_β\n \t\x01two.txt']
         for path in files:
             path.write_text('PREVIEW_MARKER\n')
-        session = 'native-picker-' + uuid.uuid4().hex[:10]
+        session = 'fuzzy-picker-' + uuid.uuid4().hex[:10]
         env = dict(os.environ, XDG_CONFIG_HOME=str(config.parent), TERM='xterm-256color')
         ready, result, error = (root / name for name in ('ready', 'result', 'error'))
         master, slave = pty.openpty()
@@ -81,7 +81,7 @@ def run(kak, kakrc):
 
         def result_paths(client='picker'):
             args_file.unlink(missing_ok=True)
-            send('forward-picker-args %opt{native_picker_results}', client)
+            send('forward-picker-args %opt{fuzzy_picker_results}', client)
             wait_for(args_file.exists)
             return json.loads(args_file.read_text())
 
@@ -99,7 +99,7 @@ def run(kak, kakrc):
 
         def filtered(query, count):
             keys(query)
-            wait_for(lambda: get('%opt{native_picker_status}').startswith(f'{count} / {count}'))
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith(f'{count} / {count}'))
 
         other = None
         try:
@@ -109,89 +109,89 @@ def run(kak, kakrc):
             keys(b' f')
             send('nop')
             assert get('%val{buffile}') == str(source), 'Space f must remain unbound'
-            send('native-picker-files')
-            wait_for(lambda: get('%opt{native_picker_status}').startswith('5 / 5'))
-            wait_for(lambda: '1.1,1.' in get('%opt{native_picker_active_row}'))
+            send('fuzzy-picker-files')
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('5 / 5'))
+            wait_for(lambda: '1.1,1.' in get('%opt{fuzzy_picker_active_row}'))
             keys(b'\x0e')
-            wait_for(lambda: '2.1,2.' in get('%opt{native_picker_active_row}'))
+            wait_for(lambda: '2.1,2.' in get('%opt{fuzzy_picker_active_row}'))
             keys(b'\x10')
-            wait_for(lambda: '1.1,1.' in get('%opt{native_picker_active_row}'))
-            assert get('%opt{native_picker_query}') == '#'
+            wait_for(lambda: '1.1,1.' in get('%opt{fuzzy_picker_active_row}'))
+            assert get('%opt{fuzzy_picker_query}') == '#'
             keys(b'sub/origin')
-            wait_for(lambda: get('%opt{native_picker_query}') == '#sub/origin')
-            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
+            wait_for(lambda: get('%opt{fuzzy_picker_query}') == '#sub/origin')
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('1 / 1'))
             keys(b'\x15sub/origin')
-            wait_for(lambda: get('%opt{native_picker_query}') == 'sub/origin')
-            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
+            wait_for(lambda: get('%opt{fuzzy_picker_query}') == 'sub/origin')
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('1 / 1'))
             keys(b'\x15[#')
-            wait_for(lambda: get('%opt{native_picker_status}').startswith('Invalid regex:'))
-            assert get('%opt{native_picker_rows}') == '0'
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('Invalid regex:'))
+            assert get('%opt{fuzzy_picker_rows}') == '0'
             assert result_paths() == []
             keys(b'\x15picked_#one')
-            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('1 / 1'))
             keys(b'\x1b')
-            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'false')
             keys(b'i')
-            wait_for(lambda: get('%opt{native_picker_filtering}') == 'true')
-            assert get('%opt{native_picker_query}') == 'picked_#one'
+            wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'true')
+            assert get('%opt{fuzzy_picker_query}') == 'picked_#one'
             keys(b'\x15' + rb'^sub/origin#origin')
-            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('1 / 1'))
             keys(b'\x15#')
-            wait_for(lambda: get('%opt{native_picker_status}').startswith('5 / 5'))
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('5 / 5'))
             keys(b'\x15' + rb'\t\x01#')
-            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('1 / 1'))
             assert result_paths() == [str(files[1])]
             keys(b'\x15#')
-            wait_for(lambda: get('%opt{native_picker_status}').startswith('5 / 5'))
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('5 / 5'))
             print('PASS: regex matches raw name characters rather than display escapes')
             print('PASS: active row, trailing prompt cursor, composed filtering, invalid-pattern recovery, and prompt roundtrip')
             send('execute-keys .hidden-marker')
-            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
-            send('execute-keys <esc>; native-picker-cancel')
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('1 / 1'))
+            send('execute-keys <esc>; fuzzy-picker-cancel')
             wait_for(lambda: get('%val{buffile}') == str(source))
-            send('native-picker-files ' + quote(nested))
-            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 1'))
-            send('execute-keys <esc>; native-picker-cancel')
+            send('fuzzy-picker-files ' + quote(nested))
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('1 / 1'))
+            send('execute-keys <esc>; fuzzy-picker-cancel')
             wait_for(lambda: get('%val{buffile}') == str(source))
             print('PASS: explicit command, Git root, ignore rules, hidden files and directory override')
             empty = root / 'empty'
             empty.mkdir()
-            send('native-picker-files ' + quote(empty))
-            wait_for(lambda: get('%opt{native_picker_status}').startswith('0 / 0'))
+            send('fuzzy-picker-files ' + quote(empty))
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('0 / 0'))
             assert result_paths() == []
-            send('execute-keys <esc>; native-picker-cancel')
+            send('execute-keys <esc>; fuzzy-picker-cancel')
             wait_for(lambda: get('%val{buffile}') == str(source))
-            send('set-option buffer native_picker_limit 1; native-picker-files')
-            wait_for(lambda: get('%opt{native_picker_status}').startswith('1 / 5'))
+            send('set-option buffer fuzzy_picker_limit 1; fuzzy-picker-files')
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('1 / 5'))
             assert len(result_paths()) == 1
             assert result_paths() == displayed_paths()
-            send('execute-keys <esc>; native-picker-cancel')
+            send('execute-keys <esc>; fuzzy-picker-cancel')
             wait_for(lambda: get('%val{buffile}') == str(source))
-            send('unset-option buffer native_picker_limit')
+            send('unset-option buffer fuzzy_picker_limit')
             original = get('%val{selections_desc} %val{selection_desc}')
             other = subprocess.Popen([kak, '-c', session, '-ui', 'dummy', '-e', f'rename-client observer; edit {quote(source)}'],
                                      env=env, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            keys(b':native-picker-files\r')
-            wait_for(lambda: get('%val{bufname}').startswith('*native-picker-'))
+            keys(b':fuzzy-picker-files\r')
+            wait_for(lambda: get('%val{bufname}').startswith('*fuzzy-picker-'))
             filtered(b'picked_', 2)
             displayed = displayed_paths()
             assert result_paths() == displayed
             assert set(displayed) == set(map(str, files))
             assert b'PREVIEW_MARKER' not in output
-            send('native-picker-toggle-preview')
+            send('fuzzy-picker-toggle-preview')
             wait_for(lambda: b'PREVIEW_MARKER' in output)
             assert get('%val{buffile}', 'observer') == str(source)
             owner_buffer = get('%val{bufname}')
-            send('native-picker-files', 'observer')
-            wait_for(lambda: get('%val{bufname}', 'observer').startswith('*native-picker-'))
+            send('fuzzy-picker-files', 'observer')
+            wait_for(lambda: get('%val{bufname}', 'observer').startswith('*fuzzy-picker-'))
             assert get('%val{bufname}', 'observer') != owner_buffer
             send('execute-keys origin', 'observer')
-            wait_for(lambda: get('%opt{native_picker_status}', 'observer').startswith('1 / 1'))
-            assert get('%opt{native_picker_query}') == '#picked_'
+            wait_for(lambda: get('%opt{fuzzy_picker_status}', 'observer').startswith('1 / 1'))
+            assert get('%opt{fuzzy_picker_query}') == '#picked_'
             assert result_paths('observer') == [str(source)]
             assert result_paths() == displayed
             print('PASS: live result args preserve exact paths, display order, cap, and buffer isolation')
-            send('execute-keys <esc>; native-picker-cancel', 'observer')
+            send('execute-keys <esc>; fuzzy-picker-cancel', 'observer')
             wait_for(lambda: get('%val{buffile}', 'observer') == str(source))
             before = get('%val{cursor_line}')
             keys(b'\x0e')
@@ -199,9 +199,9 @@ def run(kak, kakrc):
             keys(b'\x10')
             wait_for(lambda: get('%val{cursor_line}') == before)
             keys(b'\x1b')
-            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
-            assert 'NativePickerActiveRow' not in get('%opt{native_picker_active_row}')
-            revision = get('%opt{native_picker_revision}')
+            wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'false')
+            assert 'FuzzyPickerActiveRow' not in get('%opt{fuzzy_picker_active_row}')
+            revision = get('%opt{fuzzy_picker_revision}')
             keys(b'j')
             wait_for(lambda: get('%val{cursor_line}') == '2')
             keys(b'k')
@@ -209,59 +209,59 @@ def run(kak, kakrc):
             keys(b'j')
             wait_for(lambda: get('%val{cursor_line}') == '2')
             time.sleep(0.2)
-            assert 'NativePickerActiveRow' not in get('%opt{native_picker_active_row}')
-            assert get('%opt{native_picker_revision}') == revision
+            assert 'FuzzyPickerActiveRow' not in get('%opt{fuzzy_picker_active_row}')
+            assert get('%opt{fuzzy_picker_revision}') == revision
             picked_selection = get('%val{selections_desc} %val{selection_desc}')
             keys(b'i')
-            wait_for(lambda: get('%opt{native_picker_filtering}') == 'true')
-            wait_for(lambda: get('%opt{native_picker_status}').startswith('2 / 2'))
-            assert get('%opt{native_picker_query}') == '#picked_'
-            assert get('%opt{native_picker_revision}') == revision
+            wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'true')
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('2 / 2'))
+            assert get('%opt{fuzzy_picker_query}') == '#picked_'
+            assert get('%opt{fuzzy_picker_revision}') == revision
             assert get('%val{selections_desc} %val{selection_desc}') == picked_selection
-            assert '2.1,2.' in get('%opt{native_picker_active_row}')
+            assert '2.1,2.' in get('%opt{fuzzy_picker_active_row}')
             keys(b'\x1b')
-            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'false')
             keys(b'\x1b')
             wait_for(lambda: get('%val{buffile}') == str(source))
             assert get('%val{selections_desc} %val{selection_desc}') == original
             print('PASS: fuzzy default, Ctrl+n/p, Escape freezes, i resumes, cancel restores selections')
 
-            keys(b':native-picker-files\r')
-            wait_for(lambda: get('%val{bufname}').startswith('*native-picker-'))
+            keys(b':fuzzy-picker-files\r')
+            wait_for(lambda: get('%val{bufname}').startswith('*fuzzy-picker-'))
             filtered(b'picked_', 2)
             keys(b'\x1b')
-            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'false')
             keys(b'j')
             wait_for(lambda: get('%val{cursor_line}') == '2')
-            send('evaluate-commands -draft %{ execute-keys x; set-option buffer native_picker_target %val{selection} }')
-            chosen = json.loads('"' + get('%opt{native_picker_target}') + '"')
+            send('evaluate-commands -draft %{ execute-keys x; set-option buffer fuzzy_picker_target %val{selection} }')
+            chosen = json.loads('"' + get('%opt{fuzzy_picker_target}') + '"')
             keys(b'i')
-            wait_for(lambda: get('%opt{native_picker_status}').startswith('2 / 2'))
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('2 / 2'))
             keys(b'\r')
             wait_for(lambda: get('%val{buffile}') == str(project / chosen))
             send('edit ' + quote(source))
 
-            keys(b':native-picker-files\r')
-            wait_for(lambda: get('%val{bufname}').startswith('*native-picker-'))
+            keys(b':fuzzy-picker-files\r')
+            wait_for(lambda: get('%val{bufname}').startswith('*fuzzy-picker-'))
             filtered(b'picked_', 2)
             keys(b'\x0e')
             wait_for(lambda: get('%val{cursor_line}') == '2')
             filtered(b'one', 1)
             assert get('%val{cursor_line}') == '1'
-            assert '1.1,1.' in get('%opt{native_picker_active_row}')
+            assert '1.1,1.' in get('%opt{fuzzy_picker_active_row}')
             keys(b'\r')
             wait_for(lambda: get('%val{buffile}') == str(files[0]))
             send('edit ' + quote(source))
             print('PASS: Enter opens the preserved selection; a query edit selects its first match')
 
-            keys(b':native-picker-files\r')
-            wait_for(lambda: get('%val{bufname}').startswith('*native-picker-'))
+            keys(b':fuzzy-picker-files\r')
+            wait_for(lambda: get('%val{bufname}').startswith('*fuzzy-picker-'))
             filtered(b'picked_', 2)
             keys(b'\x1b')
-            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'false')
             send('select 2.1,2.1 1.1,1.1')
-            send('evaluate-commands -draft %{ execute-keys x; set-option buffer native_picker_target %val{selection} }')
-            main = json.loads('"' + get('%opt{native_picker_target}') + '"')
+            send('evaluate-commands -draft %{ execute-keys x; set-option buffer fuzzy_picker_target %val{selection} }')
+            main = json.loads('"' + get('%opt{fuzzy_picker_target}') + '"')
             keys(b'\r')
             wait_for(lambda: all(path.name in get('%val{buflist}') for path in files))
             assert get('%val{buffile}') == str(project / main), main
@@ -273,19 +273,19 @@ def run(kak, kakrc):
             send('edit ' + quote(source))
             for suffix in ('a', 'b'):
                 (project / f'vanishing-{suffix}').touch()
-            send('native-picker-files')
-            wait_for(lambda: get('%val{bufname}').startswith('*native-picker-'))
+            send('fuzzy-picker-files')
+            wait_for(lambda: get('%val{bufname}').startswith('*fuzzy-picker-'))
             filtered(b'vanishing-', 2)
             keys(b'\x1b')
-            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'false')
             first, second = map(Path, result_paths())
             second.unlink()
             picker_name = get('%val{bufname}')
-            send('select 2.1,2.1 1.1,1.1; native-picker-accept')
+            send('select 2.1,2.1 1.1,1.1; fuzzy-picker-accept')
             wait_for(lambda: first.name in get('%val{buflist}'))
             wait_for(lambda: b'No such file' in output or b'file not found' in output.lower())
             assert get('%val{bufname}') == picker_name
-            send('select 1.1,1.1; native-picker-accept')
+            send('select 1.1,1.1; fuzzy-picker-accept')
             wait_for(lambda: get('%val{buffile}') == str(first))
             first.unlink()
             print('PASS: a missing file reports the error in the picker and allows retry')
@@ -293,24 +293,24 @@ def run(kak, kakrc):
             bad = os.fsencode(project) + b"/invalid-\xff.txt"
             with open(bad, 'wb') as stream:
                 stream.write(b'fixture')
-            keys(b':native-picker-files\r')
-            wait_for(lambda: 'filename is not valid UTF-8' in get('%opt{native_picker_status}'))
+            keys(b':fuzzy-picker-files\r')
+            wait_for(lambda: 'filename is not valid UTF-8' in get('%opt{fuzzy_picker_status}'))
             wait_for(lambda: b'File picker failed' in output)
-            assert r'\xff' in get('%opt{native_picker_status}')
-            assert get('%opt{native_picker_rows}') == '0'
+            assert r'\xff' in get('%opt{fuzzy_picker_status}')
+            assert get('%opt{fuzzy_picker_rows}') == '0'
             keys(b'picked_')
-            wait_for(lambda: get('%opt{native_picker_query}') == '#picked_')
-            assert 'File listing failed' in get('%opt{native_picker_status}')
+            wait_for(lambda: get('%opt{fuzzy_picker_query}') == '#picked_')
+            assert 'File listing failed' in get('%opt{fuzzy_picker_status}')
             keys(b'\x1b')
-            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
-            assert 'File listing failed' in get('%opt{native_picker_status}')
+            wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'false')
+            assert 'File listing failed' in get('%opt{fuzzy_picker_status}')
             keys(b'\x1b')
-            wait_for(lambda: not get('%val{bufname}').startswith('*native-picker-'))
+            wait_for(lambda: not get('%val{bufname}').startswith('*fuzzy-picker-'))
             os.unlink(bad)
             print('PASS: invalid UTF-8 fails the entire listing visibly and stays failed while filtering')
 
             send(f'buffer {quote(source)}')
-            send('define-command -params 1.. native-picker-user-snapshot %{ snapshot-picker-args %arg{@} }')
+            send('define-command -params 1.. fuzzy-picker-user-snapshot %{ snapshot-picker-args %arg{@} }')
             definition = root / 'workspace-picker.json'
             visits = root / 'visits.jsonl'
             append = ('import json, sys; from pathlib import Path; '
@@ -321,76 +321,76 @@ def run(kak, kakrc):
             record_action = dict(command='record-visit', args=['one fixed arg', '{selection}'])
             spec = dict(source='files', preview='file', preview_on_start=True, matching='text',
                         label='Workspace', item='Path',
-                        actions={'report': {'command': 'native-picker-user-snapshot'},
+                        actions={'report': {'command': 'fuzzy-picker-user-snapshot'},
                                  'visit': open_action, 'record': record_action},
                         default='report')
             definition.write_text(json.dumps(spec))
-            send(f'native-picker {quote(definition)} {quote(project)}')
+            send(f'fuzzy-picker {quote(definition)} {quote(project)}')
             filtered(b'picked_', 2)
-            assert get('%opt{native_picker_title}') == 'Workspace> '
+            assert get('%opt{fuzzy_picker_title}') == 'Workspace> '
             args_file.unlink(missing_ok=True)
             keys(b'\x1b')
-            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'false')
             send('execute-keys -with-maps P')
-            wait_for(lambda: int(get('%opt{native_picker_gap_size}')) > 0)
-            after = int(get('%opt{native_picker_gap_after}'))
+            wait_for(lambda: int(get('%opt{fuzzy_picker_gap_size}')) > 0)
+            after = int(get('%opt{fuzzy_picker_gap_after}'))
             send(f'select {after + 1}.1,{after + 1}.1')
-            send('native-picker-action report')
+            send('fuzzy-picker-action report')
             time.sleep(0.2)
             assert not args_file.exists()
-            assert get('%val{bufname}').startswith('*native-picker-')
+            assert get('%val{bufname}').startswith('*fuzzy-picker-')
             send('execute-keys -with-maps P')
-            wait_for(lambda: get('%opt{native_picker_gap_size}') == '0')
+            wait_for(lambda: get('%opt{fuzzy_picker_gap_size}') == '0')
             send('select 1.1,1.1 2.1,2.1')
-            send('native-picker-action report')
+            send('fuzzy-picker-action report')
             wait_for(args_file.exists)
             assert sorted(json.loads(args_file.read_text())) == sorted(map(str, files))
             wait_for(lambda: get('%val{buffile}') == str(source))
             args_file.unlink()
-            send(f'native-picker {quote(definition)} {quote(project)}')
+            send(f'fuzzy-picker {quote(definition)} {quote(project)}')
             filtered(b'picked_', 2)
             keys(b'\r')  # Enter from the prompt uses the definition's default.
             wait_for(args_file.exists)
             assert json.loads(args_file.read_text())[0] in set(map(str, files))
             wait_for(lambda: get('%val{buffile}') == str(source))
             args_file.unlink()
-            send(f'native-picker {quote(definition)} {quote(project)}')
+            send(f'fuzzy-picker {quote(definition)} {quote(project)}')
             filtered(b'no-such-test-filename', 0)
             keys(b'\r')
-            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'false')
             assert not args_file.exists()
-            assert get('%val{bufname}').startswith('*native-picker-')
-            send('native-picker-cancel')
+            assert get('%val{bufname}').startswith('*fuzzy-picker-')
+            send('fuzzy-picker-cancel')
             wait_for(lambda: get('%val{buffile}') == str(source))
-            send(f'native-picker {quote(definition)} {quote(project)}')
+            send(f'fuzzy-picker {quote(definition)} {quote(project)}')
             filtered(b'picked_', 2)
             paths = result_paths()
             keys(b'\x1b')
-            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
-            send('select 1.2,1.2 2.2,2.2; native-picker-action record')
+            wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'false')
+            send('select 1.2,1.2 2.2,2.2; fuzzy-picker-action record')
             wait_for(lambda: get('%val{buffile}') == str(source))
             assert [json.loads(line) for line in visits.read_text().splitlines()] == [
                 ['one fixed arg', paths[1]], ['one fixed arg', paths[0]]]
-            assert not get('%val{bufname}').startswith('*native-picker-')
+            assert not get('%val{bufname}').startswith('*fuzzy-picker-')
             print('PASS: one declarative command per selected path, with exact arguments and main result last')
             field_action = dict(command='record-visit', args=['{name}', '{parent}'])
             fields_spec = dict(spec, display='{name}', match_on='{relative_path}',
                                actions={'record': field_action}, default='record')
             definition.write_text(json.dumps(fields_spec))
             visits.unlink()
-            send(f'native-picker {quote(definition)} {quote(project)}')
+            send(f'fuzzy-picker {quote(definition)} {quote(project)}')
             filtered(b'sub/origin', 1)
             assert result_paths() == [str(source)]
             keys(b'\x1b')
-            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
-            send('evaluate-commands -draft %{ execute-keys x; set-option buffer native_picker_target %val{selection} }')
-            assert get('%opt{native_picker_target}') == source.name
-            send('native-picker-action record')
+            wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'false')
+            send('evaluate-commands -draft %{ execute-keys x; set-option buffer fuzzy_picker_target %val{selection} }')
+            assert get('%opt{fuzzy_picker_target}') == source.name
+            send('fuzzy-picker-action record')
             wait_for(lambda: get('%val{buffile}') == str(source))
             assert json.loads(visits.read_text()) == [source.name, str(source.parent)]
             definition.write_text(json.dumps(dict(fields_spec, match_on='{bogus}')))
             error.unlink(missing_ok=True)
-            send(f'native-picker {quote(definition)} {quote(project)}')
+            send(f'fuzzy-picker {quote(definition)} {quote(project)}')
             wait_for(error.exists)
             assert 'match_on must reference a field' in error.read_text()
             error.unlink()
@@ -408,14 +408,14 @@ def run(kak, kakrc):
             definition.write_text(json.dumps(dict(spec, actions={
                 'backup': backup_action, 'visit': open_action}, default='visit')))
             send('set-register z original-register')
-            send(f'native-picker {quote(definition)} {quote(project)}')
+            send(f'fuzzy-picker {quote(definition)} {quote(project)}')
             filtered(b'picked_', 3)
             paths = result_paths()
             keys(b'\x1b')
-            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'false')
             rows = [paths.index(str(path)) + 1 for path in (files[1], trailing)]
             send('select ' + ' '.join(f'{row}.2,{row}.2' for row in rows))
-            send('native-picker-action backup')
+            send('fuzzy-picker-action backup')
             wait_for(lambda: get('%val{buffile}') == str(source))
             for path in (files[1], trailing):
                 copy = Path(str(path) + '.bak')
@@ -425,19 +425,19 @@ def run(kak, kakrc):
             assert get('%reg{z}') == 'original-register'
             assert '-selections' not in get('%val{buflist}')
             trailing.unlink()
-            send('define-command native-picker-user-reject %{ snapshot-picker-args %val{selection}; fail "selection action rejected" }')
+            send('define-command fuzzy-picker-user-reject %{ snapshot-picker-args %val{selection}; fail "selection action rejected" }')
             definition.write_text(json.dumps(dict(spec, actions={
-                'reject': dict(command='native-picker-user-reject', input='selections')},
+                'reject': dict(command='fuzzy-picker-user-reject', input='selections')},
                 default='reject')))
-            send(f'native-picker {quote(definition)} {quote(project)}')
+            send(f'fuzzy-picker {quote(definition)} {quote(project)}')
             filtered(b'picked_', 2)
             keys(b'\x1b')
-            wait_for(lambda: get('%opt{native_picker_filtering}') == 'false')
+            wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'false')
             picker_name = get('%val{bufname}')
             selections = get('%val{selections_desc}')
             main_path = result_paths()[0]
             args_file.unlink()
-            send('native-picker-action reject')
+            send('fuzzy-picker-action reject')
             wait_for(lambda: b'selection action rejected' in output)
             assert json.loads(args_file.read_text()) == [main_path]
             args_file.unlink()
@@ -445,26 +445,26 @@ def run(kak, kakrc):
             assert get('%val{selections_desc}') == selections
             assert get('%reg{z}') == 'original-register'
             assert '-selections' not in get('%val{buflist}')
-            send('native-picker-cancel')
+            send('fuzzy-picker-cancel')
             wait_for(lambda: get('%val{buffile}') == str(source))
             print('PASS: source gets one exact filename and backs up only selected rows; failed actions keep selections')
 
             invalid = dict(spec, actions={'report': {'command': 'echo injected'}})
             definition.write_text(json.dumps(invalid))
             error.unlink(missing_ok=True)
-            send(f'native-picker {quote(definition)} {quote(project)}')
+            send(f'fuzzy-picker {quote(definition)} {quote(project)}')
             wait_for(error.exists)
             assert 'without arguments' in error.read_text()
             error.unlink()
             print('PASS: explicit definition, custom default and named actions, exact selected values, and safe invalid/preview-only rows')
 
 
-            keys(b':native-picker-files\r')
-            wait_for(lambda: get('%val{bufname}').startswith('*native-picker-'))
-            socket_path = Path(get('%opt{native_picker_socket}'))
+            keys(b':fuzzy-picker-files\r')
+            wait_for(lambda: get('%val{bufname}').startswith('*fuzzy-picker-'))
+            socket_path = Path(get('%opt{fuzzy_picker_socket}'))
             send('execute-keys <esc>; quit!')
             wait_for(lambda: not socket_path.exists())
-            assert '*native-picker-' not in get('%val{buflist}', 'observer')
+            assert '*fuzzy-picker-' not in get('%val{buflist}', 'observer')
             print('PASS: independent simultaneous pickers and disconnect cleanup')
             assert not error.exists(), error.read_text()
         finally:
