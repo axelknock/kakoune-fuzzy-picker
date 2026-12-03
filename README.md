@@ -11,7 +11,7 @@ Home Manager loads the plugin from `programs.kakoune.plugins`:
 ```nix
 programs.kakoune = {
   enable = true;
-  plugins = [ (pkgs.callPackage ./kakoune-native-picker { }) ];
+  plugins = [ (pkgs.callPackage ./kakoune-fuzzy-picker { }) ];
 };
 ```
 
@@ -29,7 +29,7 @@ Load the installed plugin from your `kakrc`:
 
 ```kak
 source %sh{
-  printf '%s/.local/share/kak/autoload/plugins/native-picker/native-picker.kak\n' "$HOME"
+  printf '%s/.local/share/kak/autoload/plugins/kakoune-fuzzy-picker/native-picker.kak\n' "$HOME"
 }
 ```
 

@@ -25,7 +25,7 @@ let
   python = python3.withPackages (ps: [ ps.wcwidth ]);
 in
 stdenvNoCC.mkDerivation {
-  pname = "kakoune-native-picker";
+  pname = "kakoune-fuzzy-picker";
   version = "0.1.0";
   src = lib.fileset.toSource {
     root = ./.;
@@ -44,7 +44,7 @@ stdenvNoCC.mkDerivation {
   installPhase = ''
     runHook preInstall
     make install PREFIX="$out" MATCHER="${matcher}/bin/nucleo-helper-util"
-    wrapProgram "$out/share/kak/autoload/plugins/native-picker/libexec/picker" \
+    wrapProgram "$out/share/kak/autoload/plugins/kakoune-fuzzy-picker/libexec/picker" \
       --prefix PATH : ${
         lib.makeBinPath [
           python
