@@ -4,6 +4,7 @@ action=$1
 shift
 case "$action" in
     start) exec python3 -B "${0%/*}/main.py" "$@" ;;
+    providers) exec python3 -B "${0%/*}/definitions.py" ;;
     event) exec python3 -B "${0%/*}/events.py" "$@" ;;
     *) exit 2 ;;
 esac

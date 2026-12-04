@@ -137,6 +137,30 @@ def normalize_action(source_spec, source, name, action, fields):
     return action
 
 
+def provider_directories():
+    config_home = Path(os.environ.get('XDG_CONFIG_HOME', ''))
+    if not config_home.is_absolute():
+        config_home = Path.home() / '.config'
+    config_dirs = (os.environ.get('XDG_CONFIG_DIRS') or '/etc/xdg').split(os.pathsep)
+    for directory in (config_home, *map(Path, config_dirs)):
+        # Empty and relative entries must not make the project a config root.
+        if directory.is_absolute():
+            yield directory / 'kfp' / 'providers'
+
+
+def provider_names():
+    names = set(BUNDLED_PROVIDERS)
+    for directory in provider_directories():
+        try:
+            for candidate in directory.iterdir():
+                if (candidate.suffix == '.json' and IDENTIFIER.fullmatch(candidate.stem)
+                        and candidate.is_file()):
+                    names.add(candidate.stem)
+        except OSError:
+            continue
+    return sorted(names)
+
+
 def provider_path(reference):
     path = Path(reference).expanduser()
     if path.is_absolute():
@@ -144,16 +168,9 @@ def provider_path(reference):
     if not IDENTIFIER.fullmatch(reference):
         raise RuntimeError('Use a picker name or an absolute path to a trusted definition')
 
-    config_home = Path(os.environ.get('XDG_CONFIG_HOME', ''))
-    if not config_home.is_absolute():
-        config_home = Path.home() / '.config'
-    config_dirs = (os.environ.get('XDG_CONFIG_DIRS') or '/etc/xdg').split(os.pathsep)
     filename = reference + '.json'
-    for directory in (config_home, *map(Path, config_dirs)):
-        # Empty and relative entries must not make the project a config root.
-        if not directory.is_absolute():
-            continue
-        candidate = directory / 'kfp' / 'providers' / filename
+    for directory in provider_directories():
+        candidate = directory / filename
         try:
             candidate.lstat()
         except FileNotFoundError:
@@ -218,3 +235,7 @@ def load(reference):
     if not isinstance(raw['default'], str) or raw['default'] not in actions:
         raise RuntimeError('The default picker action must name a defined action')
     return dict(raw, preview_on_start=starts)
+
+
+if __name__ == '__main__':
+    print(*provider_names(), sep='\n')

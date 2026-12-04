@@ -40,6 +40,11 @@ define-command -params 1..2 -docstring 'Start a named picker or a trusted absolu
     done
   }
 }
+complete-command fuzzy-picker shell-script-candidates %{
+  if [ "$kak_token_to_complete" = 0 ]; then
+    "$kak_opt_fuzzy_picker_libexec/picker" providers
+  fi
+}
 define-command -hidden -params 1..3 fuzzy-picker-start %{
   evaluate-commands %sh{
     "$kak_opt_fuzzy_picker_libexec/picker" start "$1" "$2" "$kak_session" "$kak_client" "$kak_bufname" "$kak_selections_desc" "$kak_selection_desc" "$kak_opt_fuzzy_picker_limit" "$kak_opt_fuzzy_picker_preview_on_start" "$3" ||

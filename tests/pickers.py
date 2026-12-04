@@ -109,7 +109,9 @@ def run(kak, kakrc):
             keys(b' f')
             send('nop')
             assert get('%val{buffile}') == str(source), 'Space f must remain unbound'
-            send('fuzzy-picker files')
+            keys(b':fuzzy-picker fi')
+            wait_for(lambda: b'files' in output)
+            keys(b'\t\r')
             wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('5 / 5'))
             wait_for(lambda: '1.1,1.' in get('%opt{fuzzy_picker_active_row}'))
             keys(b'\x0e')

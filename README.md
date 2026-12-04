@@ -120,7 +120,7 @@ Toggling or moving the preview affects only the current picker.
 Copy the bundled [file](libexec/providers/files.json) or
 [buffer](libexec/providers/buffers.json) definition to
 `$XDG_CONFIG_HOME/kfp/providers/NAME.json` (usually
-`~/.config/kfp/providers/NAME.json`). Run `:fuzzy-picker NAME [directory]`.
+`~/.config/kfp/providers/NAME.json`). Run `:fuzzy-picker NAME [directory]`. Press Tab after `:fuzzy-picker ` to complete provider names.
 
 For a given name, the picker checks in order:
 
