@@ -21,6 +21,8 @@ import previews
 import definitions
 import records
 from sources import resolve
+from jobs import LatestJob
+from query import source_query
 
 NUCLEO = Path(__file__).with_name('nucleo-helper-util')
 PREVIEW_COMMAND = 'fuzzy-picker-event preview'
@@ -222,6 +224,12 @@ class Picker:
         self.definition = self.state["definition"]
         self.source = resolve(self.definition["source"])
         self.error_title = self.definition["item"] + " picker failed"
+        self.query_driven = getattr(self.source, 'query_driven', False)
+        self.source_key = object()
+        self.source_fuzzy = ''
+        self.source_pending = False
+        self.source_error = None
+        self.source_jobs = LatestJob(lambda result: self.incoming.put(('source-result', result)))
         self.dataset_revision = 0
         self.entries = {}
         self.snapshots = {}
@@ -299,8 +307,93 @@ class Picker:
             self.incoming.put(('error', item + ' listing failed: ' + str(error)))
 
     def request_query(self):
-        self.write(dict(op='query', id=self.epoch, query=self.query,
+        query = '#' + self.source_fuzzy if self.query_driven else self.query
+        self.write(dict(op='query', id=self.epoch, query=query,
                         paths=self.definition['matching'] == 'path', limit=self.state['limit']))
+
+    def replace_dataset(self, entries):
+        if self.helper is None:
+            try:
+                self.start_matcher()
+            except OSError as error:
+                self.incoming.put(('error', f'Cannot start matcher: {error}'))
+                return
+        self.loaded = True
+        self.dataset_revision += 1
+        self.entries = {entry['id']: entry for entry in entries}
+        self.write(dict(op='replace', items=[dict(id=e['id'], text=e['match_text']) for e in entries]))
+        if self.filtering:
+            self.request_query()
+
+    def refresh_source(self):
+        key, self.source_fuzzy = source_query(self.query)
+        if key == self.source_key:
+            if self.source_pending:
+                self.guarded('set-option buffer fuzzy_picker_status Searching…', epoch=self.epoch)
+            elif self.source_error:
+                self.show_source_error()
+            elif self.loaded:
+                self.request_query()
+            return
+        self.source_jobs.reset()
+        self.source_key = key
+        self.source_error = None
+        self.source_pending = key is not None
+        if key is None:
+            self.replace_dataset([])
+            return
+        self.guarded('set-option buffer fuzzy_picker_status Searching…', epoch=self.epoch)
+
+        def collect(cancel):
+            try:
+                collected = self.source.collect(self.state, self.root, query=key, cancel=cancel)
+                return records.rows(collected, self.source, self.definition), None
+            except (OSError, RuntimeError, UnicodeError) as error:
+                return [], str(error)
+
+        self.source_jobs.queue(self.source.debounce_ms / 1000, collect)
+
+    def source_ready(self, result):
+        generation, (entries, error) = result
+        if generation != self.source_jobs.generation:
+            return
+        self.source_pending = False
+        self.source_error = error
+        if error is not None:
+            if self.filtering:
+                self.show_source_error()
+        else:
+            self.replace_dataset(entries)
+
+    def show_source_error(self):
+        message = 'Source error: ' + previews.text_line(self.source_error)[:350]
+        self.render(dict(type='query-error', total=0, items=[], message=message))
+
+    def preserve_highlight(self, rows):
+        positions = {row['id']: index for index, row in enumerate(rows, 1)}
+        cases = []
+        for revision, snapshot in self.snapshots.items():
+            for before, row in enumerate(snapshot['rows'], 1):
+                after = positions.get(row['id'])
+                if after:
+                    cases.append(f"'{revision}:{before}') line={after} ;;")
+        # Read cursor and gap state before replacing the old buffer. The user
+        # may have moved after submitting the query, even with preview off.
+        return """evaluate-commands %sh{
+            old=$kak_cursor_line
+            after=$kak_opt_fuzzy_picker_gap_after
+            gap=$kak_opt_fuzzy_picker_gap_size
+            if [ "$old" -gt "$after" ]; then
+                if [ "$old" -le "$((after + gap))" ]; then old=0
+                else old=$((old - gap)); fi
+            fi
+            line=1
+            case "$kak_opt_fuzzy_picker_revision:$old" in
+""" + '\n'.join(cases) + """
+            esac
+            printf 'set-option buffer fuzzy_picker_target %s.1,%s.1\n' "$line" "$line"
+        }
+"""
 
     def render(self, response):
         rows = [self.entries[row['id']] for row in response['items']]
@@ -318,14 +411,15 @@ class Picker:
             f'{len(rows)} / {total} matches · ' + (limit_notice + ' · ' if limit_notice else '')
             + f'Ctrl+n/p: move · Enter: {self.definition["default"]} · Esc: select'
         )
+        preserve = self.preserve_highlight(rows) if self.query_driven else ''
         self.snapshots[revision] = dict(rows=rows, query=self.query, status=status, limit_notice=limit_notice,
                                         valid=response['type'] == 'matches',
                                         dataset_revision=self.dataset_revision, matches=matches)
-        commands = self.replace_rows(rows, matches)
+        commands = preserve + self.replace_rows(rows, matches)
         commands += ('remove-hooks buffer fuzzy-picker-bottom\n'
                      'try %{ add-highlighter buffer/picker-wrap wrap }\n')
         commands += f'''
-select 1.1,1.1
+select {"%opt{fuzzy_picker_target}" if self.query_driven else "1.1,1.1"}
 set-option buffer fuzzy_picker_rows {len(rows)}
 set-option buffer fuzzy_picker_preview %val{{timestamp}}
 set-option buffer fuzzy_picker_preview_right %val{{timestamp}}
@@ -467,6 +561,8 @@ set-option buffer fuzzy_picker_matches %val{{timestamp}} {' '.join(highlights)}
         self.guarded(commands, revision=event['revision'], selection_state=event)
 
     def show_preview(self, event):
+        if self.query_driven and (self.source_pending or not self.current_results(event)):
+            return
         if self.preview_bottom:
             self.show_bottom_preview(event)
             return
@@ -636,7 +732,8 @@ set-option buffer fuzzy_picker_matches %val{{timestamp}} {' '.join(highlights)}
         shown = self.snapshots.get(event['revision'])
         return (shown is not None and shown['valid']
                 and shown['query'] == event['query'] == self.query
-                and shown['dataset_revision'] == self.dataset_revision)
+                and shown['dataset_revision'] == self.dataset_revision
+                and not self.source_pending and not self.source_error)
 
     def handle(self, event):
         if event['client'] != self.state['client']:
@@ -649,7 +746,8 @@ set-option buffer fuzzy_picker_matches %val{{timestamp}} {' '.join(highlights)}
             shown = self.snapshots.get(event['revision'])
             self.snapshots = {event['revision']: shown} if shown else {}
             if (shown and shown['query'] == self.query
-                    and shown['dataset_revision'] == self.dataset_revision):
+                    and shown['dataset_revision'] == self.dataset_revision
+                    and not self.source_pending and not self.source_error):
                 # The editor already has these results. Repainting would reset its selection.
                 self.guarded(f"set-option buffer fuzzy_picker_status {quote(shown['status'])}",
                              epoch=self.epoch)
@@ -657,7 +755,9 @@ set-option buffer fuzzy_picker_matches %val{{timestamp}} {' '.join(highlights)}
             if self.preview_target is not None and not event['gap_size']:
                 self.guarded('fuzzy-picker-clear-preview')
             self.invalidate_preview()
-            if not self.load_started:
+            if self.query_driven:
+                self.refresh_source()
+            elif not self.load_started:
                 self.load_started = True
                 threading.Thread(target=self.load, daemon=True).start()
             elif self.loaded:
@@ -672,7 +772,8 @@ set-option buffer fuzzy_picker_matches %val{{timestamp}} {' '.join(highlights)}
             notice = self.snapshots.get(event['revision'], {}).get('limit_notice')
             if notice:
                 status = notice + ' · ' + status
-            self.guarded(f'set-option buffer fuzzy_picker_status {quote(self.failure or status)}')
+            error = 'Source error: ' + previews.text_line(self.source_error)[:350] if self.source_error else None
+            self.guarded(f'set-option buffer fuzzy_picker_status {quote(self.failure or error or status)}')
         elif action in ('accept', 'named-action'):
             name = self.definition['default'] if action == 'accept' else event['argument']
             if self.filtering:
@@ -745,18 +846,9 @@ set-option buffer fuzzy_picker_matches %val{{timestamp}} {' '.join(highlights)}
                         # The editor supplies fresh row, size and selection data.
                         self.guarded('fuzzy-picker-refresh-preview')
                 elif kind == 'loaded':
-                    try:
-                        self.start_matcher()
-                    except OSError as error:
-                        self.incoming.put(('error', f'Cannot start matcher: {error}'))
-                        continue
-                    entries = value
-                    self.loaded = True
-                    self.dataset_revision += 1
-                    self.entries = {entry['id']: entry for entry in entries}
-                    self.write(dict(op='replace', items=[dict(id=e['id'], text=e['match_text']) for e in entries]))
-                    if self.filtering:
-                        self.request_query()
+                    self.replace_dataset(value)
+                elif kind == 'source-result':
+                    self.source_ready(value)
                 elif kind == 'matches':
                     if (value['type'] in ('matches', 'query-error') and value['id'] == self.epoch
                             and value['revision'] == self.dataset_revision and self.filtering):
@@ -766,6 +858,7 @@ set-option buffer fuzzy_picker_matches %val{{timestamp}} {' '.join(highlights)}
                 elif kind == 'error':
                     self.failure = value
                     self.cancel_action()
+                    self.source_jobs.reset()
                     self.invalidate_preview()
                     self.loaded = False
                     self.snapshots.clear()
@@ -777,6 +870,7 @@ set-option buffer fuzzy_picker_matches %val{{timestamp}} {' '.join(highlights)}
                                  "evaluate-commands -draft -no-hooks -save-regs '\"' "
                                  "%{ set-option buffer readonly false; execute-keys '%d'; set-option buffer readonly true }\n"
                                  f'echo -debug -- {message}\ninfo -title {quote(self.error_title)} -- {message}')
+            self.source_jobs.tick()
             self.preview.tick()
             if time.monotonic() - last_check > 2:
                 # Disconnects and manually switching away must not leak workers.
@@ -810,6 +904,7 @@ def serve(root):
             picker.cancel_action()
             if picker.action_thread is not None:
                 picker.action_thread.join(timeout=1)
+            picker.source_jobs.close()
             picker.preview.close()
             # Scratch buffers belong to the controller, including after disconnects.
             cleanup = (f'evaluate-commands -draft -buffer {quote(picker.state["name"])} '

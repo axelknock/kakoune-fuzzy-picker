@@ -18,13 +18,20 @@ class CommandSource:
 
     def __init__(self, spec):
         required = {'command', 'fields', 'target'}
-        if required - spec.keys() or spec.keys() - required - {'format'}:
+        if required - spec.keys() or spec.keys() - required - {'format', 'debounce_ms'}:
             raise RuntimeError('Command source requires command, fields, and target')
         self.argv = spec['command']
         if (not isinstance(self.argv, list) or not self.argv
                 or not all(isinstance(arg, str) and '\0' not in arg for arg in self.argv)
                 or not self.argv[0]):
             raise RuntimeError('Command source command must be a nonempty argument array')
+        if self.argv[0] == '{query}':
+            raise RuntimeError('Command source executable must be literal')
+        self.query_driven = '{query}' in self.argv
+        self.debounce_ms = spec.get('debounce_ms', 200)
+        if (type(self.debounce_ms) is not int or not 0 <= self.debounce_ms <= 5000
+                or ('debounce_ms' in spec and not self.query_driven)):
+            raise RuntimeError('Command source debounce_ms requires {query} and must be an integer from 0 to 5000')
         fields = spec['fields']
         if (not isinstance(fields, list) or not fields
                 or not all(isinstance(f, str) and FIELD.fullmatch(f) and f not in ('id', 'selection')
@@ -47,9 +54,10 @@ class CommandSource:
             raise RuntimeError(f'No such directory: {cwd}')
         return cwd
 
-    def collect(self, state, root):
+    def collect(self, state, root, *, query='', cancel=None):
+        argv = [query if arg == '{query}' else arg for arg in self.argv]
         try:
-            output = read_output(self.argv, state['project'], timeout=TIMEOUT, max_output=MAX_OUTPUT)
+            output = read_output(argv, state['project'], cancel=cancel, timeout=TIMEOUT, max_output=MAX_OUTPUT)
             if self.format == 'jsonl':
                 return [json.loads(line) for line in output.split('\n') if line.strip()]
             rows = json.loads(output)

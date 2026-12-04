@@ -8,7 +8,8 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'libexec'))
 from definitions import parse_template
-from previews import LatestPreview, PreviewContent, interpolate
+from jobs import LatestJob
+from previews import PreviewContent, interpolate
 from command_runner import CommandCancelled, read_output
 
 
@@ -19,7 +20,7 @@ def wait_job(jobs):
 
 def run():
     result = queue.Queue()
-    jobs = LatestPreview(result.put)
+    jobs = LatestJob(result.put)
     started, release = threading.Event(), threading.Event()
 
     def stubborn_a(cancel):

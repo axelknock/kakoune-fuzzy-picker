@@ -158,6 +158,91 @@ def run(kak, kakrc):
             keys('<esc>')
             wait_for(lambda: not get('%val{bufname}').startswith('*fuzzy-picker-'))
 
+            # A query-driven command receives one literal argument. The
+            # fuzzy suffix never starts a replacement process.
+            launches = root / 'launches'
+            slow_pid = root / 'slow-pid'
+            producer = root / 'producer.py'
+            producer.write_text('''import json
+import os
+from pathlib import Path
+import sys
+import time
+
+log, slow = map(Path, sys.argv[1:3])
+query = sys.argv[3]
+with log.open('a') as file:
+    file.write(json.dumps(query) + '\\n')
+if query == 'slow':
+    slow.write_text(str(os.getpid()))
+    time.sleep(30)
+if query == 'bad':
+    sys.exit('test query rejected')
+for name in ('first', 'second'):
+    print(json.dumps(dict(id=name, label=name, commit=query + ':' + name,
+                          message='LIVEPREVIEW ' + query + ' ' + name)))
+''')
+            provider['source']['command'] = [
+                sys.executable, str(producer), str(launches), str(slow_pid), '{query}',
+            ]
+            provider['source']['format'] = 'jsonl'
+            provider['source']['debounce_ms'] = 250
+            provider['preview'] = {'template': '{message}'}
+            provider['preview_on_start'] = True
+            config.write_text(json.dumps(provider))
+
+            def launched():
+                return [json.loads(line) for line in launches.read_text().splitlines()] if launches.exists() else []
+
+            def query(value):
+                send(f'fuzzy-picker-query {quote(value)}')
+
+            send(f'fuzzy-picker {quote(config)}')
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('0 / 0'))
+            assert launched() == []
+            query('superseded#')
+            query('alpha#')
+            wait_for(lambda: get('%opt{fuzzy_picker_results}') == 'alpha:first alpha:second')
+            assert launched() == ['alpha']
+            send('fuzzy-picker-step ,j')
+            wait_for(lambda: draw and 'LIVEPREVIEW alpha second' in draw)
+            query('beta#')
+            wait_for(lambda: get('%opt{fuzzy_picker_results}') == 'beta:first beta:second')
+            assert get('%val{cursor_line}') == '2'
+            wait_for(lambda: draw and 'LIVEPREVIEW beta second' in draw)
+            query('beta#second')
+            wait_for(lambda: get('%opt{fuzzy_picker_results}') == 'beta:second')
+            assert launched() == ['alpha', 'beta']
+            query('slow#')
+            wait_for(slow_pid.exists)
+            query(r'^literal\#hash#second')
+            wait_for(lambda: get('%opt{fuzzy_picker_results}') == '^literal#hash:second')
+            assert launched() == ['alpha', 'beta', 'slow', '^literal#hash']
+            try:
+                os.kill(int(slow_pid.read_text()), 0)
+            except ProcessLookupError:
+                pass
+            else:
+                raise AssertionError('Superseded source process is still running')
+            query('bad#')
+            wait_for(lambda: 'test query rejected' in get('%opt{fuzzy_picker_status}'))
+            assert get('%opt{fuzzy_picker_results}') == ''
+            query('#first')
+            wait_for(lambda: get('%opt{fuzzy_picker_results}') == ':first')
+            query('#second')
+            wait_for(lambda: get('%opt{fuzzy_picker_results}') == ':second')
+            assert launched()[-2:] == ['bad', '']
+            query('#')
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('0 / 0'))
+            assert launched()[-2:] == ['bad', '']
+            keys('<esc>')
+            wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'false')
+            keys('<esc>')
+            wait_for(lambda: not get('%val{bufname}').startswith('*fuzzy-picker-'))
+            provider['source'].pop('debounce_ms')
+            provider['source']['format'] = 'json'
+            provider['preview_on_start'] = False
+
             provider['source']['command'] = [
                 sys.executable, '-c',
                 'import json; print(json.dumps([dict(id="a", commit="x", label="x", message="")] * 2))',
@@ -172,7 +257,7 @@ def run(kak, kakrc):
             except subprocess.SubprocessError:
                 process.terminate()
             process.wait(timeout=5)
-    print('command sources: commit filtering and action, JSON arrays, literal argv, duplicate IDs')
+    print('PASS: command sources, debounce and cancellation, live preview, and recoverable errors')
 
 
 if __name__ == '__main__':

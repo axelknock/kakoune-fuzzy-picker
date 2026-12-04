@@ -1,11 +1,9 @@
 """Resolve lazy row values and schedule only the current asynchronous preview."""
 
-import threading
-import time
-
 import providers
 from records import action_args
-from command_runner import CommandCancelled, read_output
+from command_runner import read_output
+from jobs import LatestJob
 
 
 def needed(parts):
@@ -37,52 +35,6 @@ def resolve_value(spec, state, root, fields, *, max_lines=128, cancel=None):
     return value.rstrip('\r\n')
 
 
-class LatestPreview:
-    """One cancellable running job and one replaceable pending request."""
-
-    def __init__(self, notify):
-        self.notify = notify
-        self.generation = 0
-        self.pending = None
-        self.running = None
-
-    def reset(self):
-        self.generation += 1
-        self.pending = None
-        if self.running:
-            self.running[0].set()
-
-    def queue(self, delay, resolve):
-        self.pending = (self.generation, time.monotonic() + delay, resolve)
-
-    def tick(self):
-        if self.running:
-            if self.running[1].is_alive():
-                return
-            self.running = None
-        if self.pending is None or time.monotonic() < self.pending[1]:
-            return
-        ident, _, resolve = self.pending
-        self.pending = None
-        cancel = threading.Event()
-
-        def run():
-            try:
-                values = resolve(cancel)
-            except CommandCancelled:
-                return
-            self.notify((ident, values))
-
-        thread = threading.Thread(target=run, daemon=True)
-        self.running = (cancel, thread)
-        thread.start()
-
-    def close(self):
-        self.reset()
-        if self.running:
-            self.running[1].join(timeout=1)
-
-
 class PreviewContent:
     """Load one row independently of how and where the editor paints it."""
 
@@ -90,7 +42,7 @@ class PreviewContent:
         self.layout = layout
         self.state = state
         self.root = root
-        self.jobs = LatestPreview(notify)
+        self.jobs = LatestJob(notify)
         required = needed([*layout['title'], *layout['template']]) if layout else ()
         self.commands = {name: computed[name] for name in required
                          if name in computed and 'argv' in computed[name]}

@@ -252,6 +252,29 @@ If your tool already emits matching JSON, use it directly. To reshape
 it, use a script or an explicit `sh -c` pipeline with something like
 [`jq`](https://jqlang.org/). Neither needs a new picker module.
 
+### Refresh a source while typing
+
+Add a whole `"{query}"` argument to a trusted command source and, optionally,
+set its `debounce_ms` (default 200). For example, inside `source`:
+
+```json
+{
+  "command": ["/path/to/produce-records", "{query}"],
+  "fields": ["label", "target"],
+  "target": "target",
+  "debounce_ms": 150
+}
+```
+
+- The command receives the regex before the first unescaped `#`. It is
+  responsible for applying the pattern. No shell expansion is performed.
+- With fuzzy text only, the command receives an empty argument. The producer
+  chooses what to return for that case. With both parts empty, nothing runs.
+- Changes to the fuzzy text filter the current records without restarting the
+  command. A newer source request cancels the old one.
+- When results arrive, the picker keeps the highlighted ID if it still exists.
+  If preview is on, it follows that row with its own debounce.
+
 ## Use all displayed results
 
 Each picker instance has its own `fuzzy_picker_results` list. It includes
