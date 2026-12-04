@@ -34,4 +34,4 @@ try: all
 	  mkdir -m 700 "$$stage/runtime"; \
 	  cd "$${PROJECT_DIR:-$$PWD}"; \
 	  XDG_RUNTIME_DIR="$$stage/runtime" $(KAK) -n -s fuzzy-picker-test \
-	    -e "source '$$stage/prefix/share/kak/autoload/plugins/kakoune-fuzzy-picker/fuzzy-picker.kak'; fuzzy-picker-files"
+	    -e "source '$$stage/prefix/share/kak/autoload/plugins/kakoune-fuzzy-picker/fuzzy-picker.kak'; fuzzy-picker files"

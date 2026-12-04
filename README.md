@@ -69,14 +69,14 @@ Or symlink the installed plugin **directory** into an existing
 
 ### Pick files (builtin)
 
-- `:fuzzy-picker-files` lists files from the Git root, or the current directory
-  outside a worktree. Pass a directory to narrow it: `:fuzzy-picker-files src`.
+- `:fuzzy-picker files` lists files from the Git root, or the current directory
+  outside a worktree. Pass a directory to narrow it: `:fuzzy-picker files src`.
 - Includes hidden files, respects ripgrep ignore rules, and skips Git metadata.
 - Filenames must be UTF-8.
 
 ### Pick buffers (builtin)
 
-- `:fuzzy-picker-buffers` lists open buffers, current buffer first, picker
+- `:fuzzy-picker buffers` lists open buffers, current buffer first, picker
   buffers excepted.
 - Previews show unsaved edits. The default action switches buffers without
   reading files from disk or closing buffers.
@@ -190,7 +190,7 @@ example, this replaces the file picker's selection-mode accept key:
 
 ```kak
 define-command pick-project-files %{
-  fuzzy-picker-files
+  fuzzy-picker files
   unmap buffer normal <ret>
   map buffer normal <c-o> ':fuzzy-picker-action open<ret>'
 }

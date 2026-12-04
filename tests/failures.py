@@ -37,13 +37,13 @@ def run(kak, plugin):
 
         try:
             wait_for(ready.exists)
-            send(f'try %{{ fuzzy-picker-files }} catch %{{ echo -to-file {quote(error)} -- %val{{error}} }}')
+            send(f'try %{{ fuzzy-picker files }} catch %{{ echo -to-file {quote(error)} -- %val{{error}} }}')
             wait_for(error.exists)
             assert 'matcher is missing' in error.read_text()
 
             matcher.write_text('#!/bin/sh\nexit 7\n')
             matcher.chmod(0o755)
-            send('fuzzy-picker-files')
+            send('fuzzy-picker files')
 
             def failed():
                 status.unlink(missing_ok=True)

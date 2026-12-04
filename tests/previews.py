@@ -58,7 +58,7 @@ def run(kak, kakrc):
             process.stdin.flush()
 
         def open_picker(query):
-            send('fuzzy-picker-files')
+            send('fuzzy-picker files')
             send('execute-keys ' + quote(query))
 
         def toggle():

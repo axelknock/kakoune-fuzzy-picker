@@ -78,7 +78,7 @@ def run(kak, kakrc):
             send(f'execute-keys iUNSAVED_FILE_MARKER<esc>; '
                  f'edit -scratch {quote(scratch)}; execute-keys iSCRATCH_MARKER<esc>; '
                  f'edit -scratch {quote(hidden)}; set-option buffer filetype fuzzy-picker; buffer {quote(origin)}')
-            send('fuzzy-picker-buffers')
+            send('fuzzy-picker buffers')
             wait_for(lambda: origin in targets())
             all_names = targets()
             assert all_names[0] == origin, all_names
@@ -105,7 +105,7 @@ def run(kak, kakrc):
             keys('<ret>')
             wait_for(lambda: get('%val{bufname}') == scratch)
 
-            send('fuzzy-picker-buffers')
+            send('fuzzy-picker buffers')
             wait_for(lambda: scratch in targets())
             keys('.rs')
             wait_for(lambda: targets() == [origin])
@@ -119,7 +119,7 @@ def run(kak, kakrc):
             assert source.read_text() == 'ON_DISK\n'
             assert get('%val{buflist}').find('notes') >= 0
             comma = '*comma, scratch*'
-            send(f'edit -scratch {quote(comma)}; buffer {quote(origin)}; fuzzy-picker-buffers')
+            send(f'edit -scratch {quote(comma)}; buffer {quote(origin)}; fuzzy-picker buffers')
             wait_for(lambda: comma in targets())
             keys('comma')
             wait_for(lambda: targets() == [comma])
@@ -127,7 +127,7 @@ def run(kak, kakrc):
             wait_for(lambda: get('%val{bufname}') == comma)
             send(f'buffer {quote(origin)}; delete-buffer -- {quote(comma)}')
             stale = '*vanishes-after-listing*'
-            send(f'edit -scratch {quote(stale)}; buffer {quote(origin)}; fuzzy-picker-buffers')
+            send(f'edit -scratch {quote(stale)}; buffer {quote(origin)}; fuzzy-picker buffers')
             wait_for(lambda: stale in targets())
             keys('vanishes-after-listing')
             wait_for(lambda: targets() == [stale])
@@ -140,7 +140,7 @@ def run(kak, kakrc):
             assert get('%val{bufname}') == picker
             keys('<esc>')
             wait_for(lambda: get('%val{bufname}') == origin)
-            send('set-option buffer fuzzy_picker_preview_on_start true; fuzzy-picker-buffers')
+            send('set-option buffer fuzzy_picker_preview_on_start true; fuzzy-picker buffers')
             wait_for(lambda: origin in targets())
             wait_for(lambda: 'Preview' in visible() and 'UNSAVED_FILE_MARKER' in visible())
             assert get('%opt{fuzzy_picker_filtering}') == 'true'
@@ -151,7 +151,7 @@ def run(kak, kakrc):
             send('fuzzy-picker-cancel')
             wait_for(lambda: get('%val{bufname}') == origin)
             assert get('%opt{fuzzy_picker_preview_on_start}') == 'true'
-            send('fuzzy-picker-buffers')
+            send('fuzzy-picker buffers')
             wait_for(lambda: origin in targets())
             wait_for(lambda: 'Preview' in visible() and 'UNSAVED_FILE_MARKER' in visible())
             send('fuzzy-picker-cancel')

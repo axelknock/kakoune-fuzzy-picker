@@ -109,7 +109,7 @@ def run(kak, kakrc):
             keys(b' f')
             send('nop')
             assert get('%val{buffile}') == str(source), 'Space f must remain unbound'
-            send('fuzzy-picker-files')
+            send('fuzzy-picker files')
             wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('5 / 5'))
             wait_for(lambda: '1.1,1.' in get('%opt{fuzzy_picker_active_row}'))
             keys(b'\x0e')
@@ -149,19 +149,19 @@ def run(kak, kakrc):
             wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('1 / 1'))
             send('execute-keys <esc>; fuzzy-picker-cancel')
             wait_for(lambda: get('%val{buffile}') == str(source))
-            send('fuzzy-picker-files ' + quote(nested))
+            send('fuzzy-picker files ' + quote(nested))
             wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('1 / 1'))
             send('execute-keys <esc>; fuzzy-picker-cancel')
             wait_for(lambda: get('%val{buffile}') == str(source))
             print('PASS: explicit command, Git root, ignore rules, hidden files and directory override')
             empty = root / 'empty'
             empty.mkdir()
-            send('fuzzy-picker-files ' + quote(empty))
+            send('fuzzy-picker files ' + quote(empty))
             wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('0 / 0'))
             assert result_paths() == []
             send('execute-keys <esc>; fuzzy-picker-cancel')
             wait_for(lambda: get('%val{buffile}') == str(source))
-            send('set-option buffer fuzzy_picker_limit 1; fuzzy-picker-files')
+            send('set-option buffer fuzzy_picker_limit 1; fuzzy-picker files')
             wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('Showing 1/5 results'))
             assert 'Showing 1/5 results (use prefix# to refine)' in get('%opt{fuzzy_picker_status}')
             assert len(result_paths()) == 1
@@ -175,7 +175,7 @@ def run(kak, kakrc):
             original = get('%val{selections_desc} %val{selection_desc}')
             other = subprocess.Popen([kak, '-c', session, '-ui', 'dummy', '-e', f'rename-client observer; edit {quote(source)}'],
                                      env=env, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            keys(b':fuzzy-picker-files\r')
+            keys(b':fuzzy-picker files\r')
             wait_for(lambda: get('%val{bufname}').startswith('*fuzzy-picker-'))
             filtered(b'picked_', 2)
             displayed = displayed_paths()
@@ -186,7 +186,7 @@ def run(kak, kakrc):
             wait_for(lambda: b'PREVIEW_MARKER' in output)
             assert get('%val{buffile}', 'observer') == str(source)
             owner_buffer = get('%val{bufname}')
-            send('fuzzy-picker-files', 'observer')
+            send('fuzzy-picker files', 'observer')
             wait_for(lambda: get('%val{bufname}', 'observer').startswith('*fuzzy-picker-'))
             assert get('%val{bufname}', 'observer') != owner_buffer
             send('execute-keys origin', 'observer')
@@ -230,7 +230,7 @@ def run(kak, kakrc):
             assert get('%val{selections_desc} %val{selection_desc}') == original
             print('PASS: fuzzy default, Ctrl+n/p, Escape freezes, i resumes, cancel restores selections')
 
-            keys(b':fuzzy-picker-files\r')
+            keys(b':fuzzy-picker files\r')
             wait_for(lambda: get('%val{bufname}').startswith('*fuzzy-picker-'))
             filtered(b'picked_', 2)
             keys(b'\x1b')
@@ -245,7 +245,7 @@ def run(kak, kakrc):
             wait_for(lambda: get('%val{buffile}') == str(project / chosen))
             send('edit ' + quote(source))
 
-            keys(b':fuzzy-picker-files\r')
+            keys(b':fuzzy-picker files\r')
             wait_for(lambda: get('%val{bufname}').startswith('*fuzzy-picker-'))
             filtered(b'picked_', 2)
             keys(b'\x0e')
@@ -258,7 +258,7 @@ def run(kak, kakrc):
             send('edit ' + quote(source))
             print('PASS: Enter opens the preserved selection; a query edit selects its first match')
 
-            keys(b':fuzzy-picker-files\r')
+            keys(b':fuzzy-picker files\r')
             wait_for(lambda: get('%val{bufname}').startswith('*fuzzy-picker-'))
             filtered(b'picked_', 2)
             keys(b'\x1b')
@@ -277,7 +277,7 @@ def run(kak, kakrc):
             send('edit ' + quote(source))
             for suffix in ('a', 'b'):
                 (project / f'vanishing-{suffix}').touch()
-            send('fuzzy-picker-files')
+            send('fuzzy-picker files')
             wait_for(lambda: get('%val{bufname}').startswith('*fuzzy-picker-'))
             filtered(b'vanishing-', 2)
             keys(b'\x1b')
@@ -297,7 +297,7 @@ def run(kak, kakrc):
             bad = os.fsencode(project) + b"/invalid-\xff.txt"
             with open(bad, 'wb') as stream:
                 stream.write(b'fixture')
-            keys(b':fuzzy-picker-files\r')
+            keys(b':fuzzy-picker files\r')
             wait_for(lambda: 'filename is not valid UTF-8' in get('%opt{fuzzy_picker_status}'))
             wait_for(lambda: b'File picker failed' in output)
             assert r'\xff' in get('%opt{fuzzy_picker_status}')
@@ -463,7 +463,7 @@ def run(kak, kakrc):
             print('PASS: explicit definition, custom default and named actions, exact selected values, and safe invalid/preview-only rows')
 
 
-            keys(b':fuzzy-picker-files\r')
+            keys(b':fuzzy-picker files\r')
             wait_for(lambda: get('%val{bufname}').startswith('*fuzzy-picker-'))
             socket_path = Path(get('%opt{fuzzy_picker_socket}'))
             send('execute-keys <esc>; quit!')

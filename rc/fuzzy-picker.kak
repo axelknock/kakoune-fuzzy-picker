@@ -26,12 +26,6 @@ declare-option -docstring 'Maximum number of fuzzy picker results displayed' int
 set-face global FuzzyPickerMatch +b@Information
 set-face global FuzzyPickerActiveRow +r@Default
 
-define-command -params 0..1 -docstring 'Pick files from a directory (default: Git root or current directory)' fuzzy-picker-files %{
-  fuzzy-picker files %arg{@}
-}
-define-command -docstring 'Pick an already open Kakoune buffer' fuzzy-picker-buffers %{
-  fuzzy-picker-start buffers
-}
 define-command -params 1..2 -docstring 'Start a named picker or a trusted absolute JSON definition' fuzzy-picker %{
   evaluate-commands %sh{
     if [ -n "$kak_opt_fuzzy_picker_socket" ]; then
