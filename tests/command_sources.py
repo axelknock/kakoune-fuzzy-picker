@@ -158,6 +158,39 @@ def run(kak, kakrc):
             keys('<esc>')
             wait_for(lambda: not get('%val{bufname}').startswith('*fuzzy-picker-'))
 
+            # A long label may come from any provider. Keep the full row
+            # searchable without sending one replacement per hidden character.
+            content = 'first 界 ' + 'x' * 350_000 + ' NEEDLE'
+            target = root / 'long.txt'
+            target.write_text('header\n' + content + '\n')
+            data = root / 'long-result.json'
+            column = len(content.removesuffix('NEEDLE').encode()) + 1
+            data.write_text(json.dumps([dict(
+                id='long', path=str(target), column=str(column),
+                label=content, message='LONG_COMMAND_PREVIEW',
+            )]))
+            long_provider = root / 'long-provider.json'
+            long_provider.write_text(json.dumps(dict(
+                source=dict(command=['cat', str(data)], format='json',
+                            fields=['path', 'column', 'label', 'message'], target='path'),
+                matching='text', display='{label}', match_on='{label}',
+                label='Lines', item='Line', preview_on_start=True,
+                preview=dict(title='Long line', template='{message}'),
+                actions=dict(open=dict(kakoune=['edit', '-existing', '--', '{path}', '2', '{column}'])),
+                default='open',
+            )))
+            send(f'fuzzy-picker {quote(long_provider)}')
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('1 / 1'))
+            keys('NEEDLE')
+            wait_for(lambda: get('%opt{fuzzy_picker_query}') == '#NEEDLE')
+            wait_for(lambda: draw and 'LONG_COMMAND_PREVIEW' in draw and '…' in draw)
+            assert len(get('%opt{fuzzy_picker_preview_right}')) < 10_000
+            assert get('%opt{fuzzy_picker_results}') == str(target)
+            keys('<ret>')
+            wait_for(lambda: get('%val{buffile}') == str(target))
+            assert get('%val{cursor_line} %val{cursor_column}') == f'2 {column}'
+            print('PASS: long command-provider rows stay responsive with exact byte-column actions')
+
             # A query-driven command receives one literal argument. The
             # fuzzy suffix never starts a replacement process.
             launches = root / 'launches'

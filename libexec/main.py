@@ -115,18 +115,17 @@ def right_preview(row, candidate, left_width, markup):
 
     specs = []
     visible = ''
-    byte = 1
-    clipped = False
+    byte = len(candidate.encode()) + 1
     for character in candidate:
-        if not clipped and wcswidth(visible + character) <= left_width - 2:
-            visible += character
-        else:
-            # Zero-width atoms retain native cursor positions in clipped text.
-            specs.append(display_spec(f'{row}.{byte},{row}.{byte}', '\u200b' if clipped else '…'))
-            if not clipped:
-                visible += '…'
-            clipped = True
-        byte += len(character.encode())
+        if wcswidth(visible + character) > left_width - 2:
+            first = len(visible.encode()) + 1
+            last = byte - len(candidate[-1].encode())
+            # Replace the hidden suffix as one range. The buffer still holds
+            # the original text and native selections still use its coordinates.
+            specs.append(display_spec(f'{row}.{first},{row}.{last}', '…'))
+            visible += '…'
+            break
+        visible += character
     padding = ' ' * max(0, left_width - wcswidth(visible) - 1)
     # Insert after the newline so the native cursor stays in the candidate area.
     specs.append(display_spec(f'{row}.{byte + 1}+0', padding + f'{{StatusLine}}{PREVIEW_DIVIDER} ' + markup))
