@@ -311,10 +311,14 @@ class Picker:
         for number, (row, match) in enumerate(zip(rows, response['items']), 1):
             for start, end in displayed_ranges(row, match['ranges']):
                 matches.append((number, start, end))
+        total = response['total']
+        limit_notice = (f'Only {len(rows)} of {total} shown; refine with a regex before #'
+                        if len(rows) < total else '')
         status = response.get('message') or (
-            f'{len(rows)} / {response["total"]} matches · Ctrl+n/p: move · Enter: {self.definition["default"]} · Esc: select'
+            f'{len(rows)} / {total} matches · ' + (limit_notice + ' · ' if limit_notice else '')
+            + f'Ctrl+n/p: move · Enter: {self.definition["default"]} · Esc: select'
         )
-        self.snapshots[revision] = dict(rows=rows, query=self.query, status=status,
+        self.snapshots[revision] = dict(rows=rows, query=self.query, status=status, limit_notice=limit_notice,
                                         valid=response['type'] == 'matches',
                                         dataset_revision=self.dataset_revision, matches=matches)
         commands = self.replace_rows(rows, matches)
@@ -665,6 +669,9 @@ set-option buffer fuzzy_picker_matches %val{{timestamp}} {' '.join(highlights)}
             if self.definition['preview'] is not None:
                 status += ' · p: preview'
             status += ' · Esc: cancel'
+            notice = self.snapshots.get(event['revision'], {}).get('limit_notice')
+            if notice:
+                status = notice + ' · ' + status
             self.guarded(f'set-option buffer fuzzy_picker_status {quote(self.failure or status)}')
         elif action in ('accept', 'named-action'):
             name = self.definition['default'] if action == 'accept' else event['argument']

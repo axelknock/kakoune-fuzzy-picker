@@ -107,6 +107,9 @@ Set these after loading the plugin:
 | `fuzzy_picker_preview_width` | `45` | Side width, 10–70 percent |
 | `fuzzy_picker_preview_height` | `50` | Bottom height, 10–70 percent |
 
+If more matches are available, the status line shows how many fit and
+suggests narrowing with a regex before `#`. The limit applies after ranking.
+
 For example: `set-option global fuzzy_picker_preview_on_start true`.
 The bottom height includes the divider and reserves at least two rows.
 Preview follows the main selection. The preview and dividers aren't results.
