@@ -141,6 +141,7 @@ provider.
 | Key | Purpose |
 | --- | --- |
 | `source` | `files`, `buffers`, or a [command source](#add-a-source) |
+| `accepts` | Optional input type for a [picker handoff](#pick-from-selected-results) |
 | `matching` | `path` for path-aware scoring; otherwise `text` |
 | `display`, `match_on` | Optional field references, e.g. `"{name}"`, `"{relative_path}"` |
 | `preview` | A field, a template, or `none` |
@@ -161,6 +162,28 @@ selection last. The array starts with a Kakoune command name.
 
 Accept runs the default action. In selection mode, run any action by name
 with `:fuzzy-picker-action NAME`.
+
+### Pick from selected results
+
+An action can open another picker over the rows your Kakoune selections touch.
+For example, add this action to a search provider with a `path` field:
+
+```json
+"pick-files": { "pick": "files", "as": "file-paths", "from": "{path}" }
+```
+
+Freeze the search with Escape, select the rows you want, then run
+`:fuzzy-picker-action pick-files`. The file picker starts with an empty
+query and one row per distinct path. Cancel it to return to the original
+query and selections. There is no default key for handoffs.
+
+The destination must declare a matching type, such as
+`"accepts": "file-paths"`. The bundled file provider accepts that type.
+A command provider can declare any named type and receive the distinct
+values as a UTF-8 JSON array on stdin. Unscoped starts still receive EOF.
+For file paths, the picker makes relative values absolute using the
+source directory. Commands should treat supplied values as data and must
+honor the scope themselves.
 
 ### Rebind selection-mode keys
 

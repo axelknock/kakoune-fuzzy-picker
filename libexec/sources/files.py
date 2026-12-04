@@ -1,6 +1,7 @@
 """File records from a project's ripgrep listing."""
 
 from pathlib import Path
+import os
 import shutil
 import subprocess
 
@@ -29,6 +30,9 @@ RESOLVE = project_root
 
 def collect(state, root):
     project = Path(state['project'])
+    scoped = state.get('scope')
+    if scoped is not None:
+        return [file_record(Path(path), os.path.relpath(path, project), key=path) for path in scoped]
     result = subprocess.run(['rg', '--no-config', '--files', '--hidden', '--glob', '!.git', '-0'],
                             cwd=project, capture_output=True)
     if result.returncode not in (0, 1):
@@ -43,6 +47,10 @@ def collect(state, root):
         except UnicodeDecodeError as error:
             raise RuntimeError(f'filename is not valid UTF-8: {raw!r}') from error
         path = project / name
-        entries.append(dict(id=name, path=str(path), parent=str(path.parent),
-                            name=path.name, relative_path=name))
+        entries.append(file_record(path, name))
     return entries
+
+
+def file_record(path, relative, *, key=None):
+    return dict(id=key if key is not None else relative, path=str(path), parent=str(path.parent),
+                name=path.name, relative_path=relative)

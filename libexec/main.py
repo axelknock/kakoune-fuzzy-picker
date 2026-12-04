@@ -134,8 +134,15 @@ def right_preview(row, candidate, left_width, markup):
 
 
 def start(args):
-    reference, directory, session, client, origin, selections, main, limit, preview = args
+    reference, directory, session, client, origin, selections, main, limit, preview, *handoff = args
     definition = definitions.load(reference)
+    scope, ancestors = None, []
+    if handoff and handoff[0]:
+        payload = json.loads(Path(handoff[0]).read_text())
+        kind = payload['type']
+        if definition.get('accepts') != kind:
+            raise RuntimeError(f'Picker {reference!r} does not accept {kind!r}')
+        scope, ancestors = payload['values'], payload['ancestors']
     resolver = resolve(definition['source']).RESOLVE
     if directory and resolver is None:
         raise RuntimeError('This picker source does not use a directory')
@@ -152,7 +159,8 @@ def start(args):
     root = Path(tempfile.mkdtemp(prefix='kak-pick-', dir='/tmp'))
     name = '*fuzzy-picker-' + root.name + '*'
     state = dict(session=session, client=client, origin=origin, selections=selections,
-                 main=main, definition=definition, project=project, limit=limit, name=name, preview=preview)
+                 main=main, definition=definition, project=project, limit=limit, name=name,
+                 preview=preview, scope=scope, ancestors=ancestors)
     (root / 'state').write_text(json.dumps(state))
     with (root / 'log').open('w') as log:
         # No threads exist yet: reuse this interpreter for the detached worker.
@@ -186,6 +194,7 @@ def start(args):
                 'set-option buffer readonly true', 'set-option window autocomplete %{}',
                 f'set-option buffer fuzzy_picker_socket {quote(root / "socket")}',
                 f'set-option buffer fuzzy_picker_owner {quote(client)}',
+                'set-option buffer fuzzy_picker_ancestors ' + ' '.join(map(quote, ancestors)),
                 'set-option buffer fuzzy_picker_query %{#}',
                 'set-option buffer fuzzy_picker_results',
                 f"set-option buffer fuzzy_picker_preview_command {quote(PREVIEW_COMMAND if preview else 'nop')}",
@@ -642,8 +651,32 @@ set-option buffer fuzzy_picker_matches %val{{timestamp}} {' '.join(highlights)}
         cleanup = 'try ' + quote(remove) + '; fail -- %val{error}'
         return ['try ' + quote(run) + ' catch ' + quote(cleanup), remove]
 
+    def pick_selection(self, entries, action, event):
+        provider, kind = action['pick'], action['as']
+        field = records.field_ref(action['from'])
+        values = [entry['fields'][field] for entry in entries]
+        project = self.state['project']
+        if any(not value for value in values):
+            raise RuntimeError(f'Cannot pass an empty {field!r} field to a picker')
+        if kind == 'file-paths':
+            if not project and any(not os.path.isabs(value) for value in values):
+                raise RuntimeError('Relative paths require a source directory')
+            values = [os.path.join(project or '/', value) for value in values]
+        payload = dict(type=kind, values=list(dict.fromkeys(values)),
+                       ancestors=[*self.state['ancestors'], self.state['name']])
+        with tempfile.TemporaryDirectory(dir=self.root) as directory:
+            scope = Path(directory) / 'scope.json'
+            scope.write_text(json.dumps(payload), encoding='utf-8')
+            command = 'fuzzy-picker-start ' + ' '.join(map(quote, (provider, project or '', scope)))
+            self.guarded(command, revision=event['revision'], line=event['line'],
+                         selection_state=event, action_event=event)
+        self.invalidate_preview()
+
     def start_action(self, entries, action, event):
         if self.action_pending is not None:
+            return
+        if 'pick' in action:
+            self.pick_selection(entries, action, event)
             return
         needed = actions.computed_arguments(action, self.definition['computed'])
         if not needed:
@@ -876,8 +909,11 @@ set-option buffer fuzzy_picker_matches %val{{timestamp}} {' '.join(highlights)}
                 # Disconnects and manually switching away must not leak workers.
                 with tempfile.TemporaryDirectory(dir=self.root) as directory:
                     path = Path(directory) / 'buffer'
-                    self.rpc(f'echo -to-file {quote(path)} %val{{bufname}}')
-                    if path.read_text().strip() != self.state['name']:
+                    ancestry = Path(directory) / 'ancestors'
+                    self.rpc(f'echo -to-file {quote(path)} -- %val{{bufname}}; '
+                             f'echo -to-file {quote(ancestry)} -- %opt{{fuzzy_picker_ancestors}}')
+                    if (path.read_text().strip() != self.state['name']
+                            and self.state['name'] not in ancestry.read_text().split()):
                         self.alive = False
                 last_check = time.monotonic()
 

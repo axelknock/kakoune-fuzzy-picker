@@ -1,5 +1,6 @@
 {
   "source": "files",
+  "accepts": "file-paths",
   "display": "{relative_path}",
   "match_on": "{relative_path}",
   "preview": {

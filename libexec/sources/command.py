@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 import re
+import tempfile
 
 from command_runner import read_output
 
@@ -61,7 +62,16 @@ class CommandSource:
     def collect(self, state, root, *, query='', cancel=None):
         argv = [query if arg == '{query}' else arg for arg in self.argv]
         try:
-            output = read_output(argv, state['project'], cancel=cancel, timeout=TIMEOUT, max_output=MAX_OUTPUT)
+            scope = state.get('scope')
+            kwargs = dict(cancel=cancel, timeout=TIMEOUT, max_output=MAX_OUTPUT)
+            if scope is None:
+                output = read_output(argv, state['project'], **kwargs)
+            else:
+                # A file avoids pipe backpressure if the provider does not read stdin.
+                with tempfile.TemporaryFile(dir=root) as inputs:
+                    inputs.write(json.dumps(scope).encode('utf-8'))
+                    inputs.seek(0)
+                    output = read_output(argv, state['project'], stdin=inputs, **kwargs)
             if self.format == 'jsonl':
                 return [json.loads(line) for line in output.split('\n') if line.strip()]
             rows = json.loads(output)

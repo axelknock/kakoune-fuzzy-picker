@@ -9,6 +9,7 @@ declare-option -hidden int fuzzy_picker_rows 0
 declare-option -docstring 'File paths or buffer names for displayed picker results in order' str-list fuzzy_picker_results
 declare-option -docstring 'Preview column width as a percentage of the window (10–70)' int fuzzy_picker_preview_width 45
 declare-option -docstring 'Bottom preview height as a percentage of the window (10–70)' int fuzzy_picker_preview_height 50
+declare-option -hidden str-list fuzzy_picker_ancestors
 declare-option -hidden str fuzzy_picker_socket
 declare-option -hidden str fuzzy_picker_owner
 declare-option -hidden str fuzzy_picker_query
@@ -34,9 +35,9 @@ define-command -docstring 'Pick an already open Kakoune buffer' fuzzy-picker-buf
 define-command -params 1..2 -docstring 'Start a named picker or a trusted absolute JSON definition' fuzzy-picker %{
   fuzzy-picker-start %arg{@}
 }
-define-command -hidden -params 1..2 fuzzy-picker-start %{
+define-command -hidden -params 1..3 fuzzy-picker-start %{
   evaluate-commands %sh{
-    "$kak_opt_fuzzy_picker_libexec/picker" start "$1" "$2" "$kak_session" "$kak_client" "$kak_bufname" "$kak_selections_desc" "$kak_selection_desc" "$kak_opt_fuzzy_picker_limit" "$kak_opt_fuzzy_picker_preview_on_start" ||
+    "$kak_opt_fuzzy_picker_libexec/picker" start "$1" "$2" "$kak_session" "$kak_client" "$kak_bufname" "$kak_selections_desc" "$kak_selection_desc" "$kak_opt_fuzzy_picker_limit" "$kak_opt_fuzzy_picker_preview_on_start" "$3" ||
       printf '%s\n' "fail 'Unable to start the picker. Check the installation and Python interpreter.'"
   }
 }

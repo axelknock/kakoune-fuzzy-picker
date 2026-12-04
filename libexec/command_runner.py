@@ -11,7 +11,7 @@ class CommandCancelled(Exception):
     pass
 
 
-def read_output(argv, cwd, *, cancel=None, timeout, max_output):
+def read_output(argv, cwd, *, cancel=None, timeout, max_output, stdin=subprocess.DEVNULL):
     def remaining():
         if cancel is not None and cancel.is_set():
             raise CommandCancelled()
@@ -24,7 +24,7 @@ def read_output(argv, cwd, *, cancel=None, timeout, max_output):
         raise CommandCancelled()
     # Keep the worker responsive even if a producer never exits or floods a pipe.
     deadline = time.monotonic() + timeout
-    with subprocess.Popen(argv, cwd=cwd, stdin=subprocess.DEVNULL,
+    with subprocess.Popen(argv, cwd=cwd, stdin=stdin,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           start_new_session=True) as child, selectors.DefaultSelector() as selector:
         output = [bytearray(), bytearray()]

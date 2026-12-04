@@ -89,6 +89,18 @@ def normalize_preview(raw, fields, display):
 
 
 def normalize_action(source_spec, source, name, action, fields):
+    if isinstance(action, dict) and 'pick' in action:
+        if action.keys() != {'pick', 'as', 'from'} or not all(
+                isinstance(action[key], str) for key in action):
+            raise RuntimeError(f'Picker action {name!r} requires pick, as, and from')
+        provider = action['pick']
+        if ('\0' in provider or not (IDENTIFIER.fullmatch(provider)
+                                        or Path(provider).expanduser().is_absolute())
+                or not IDENTIFIER.fullmatch(action['as'])
+                or field_ref(action['from']) not in source.FIELDS | {'selection'}):
+            raise RuntimeError(f'Picker action {name!r} needs a provider, input type, and source field')
+        return action
+
     if isinstance(action, dict) and action.keys() == {'kakoune'}:
         argv = action['kakoune']
         if not argv_list(argv) or not argv or not IDENTIFIER.fullmatch(argv[0]):
@@ -155,9 +167,15 @@ def provider_path(reference):
 def load(reference):
     raw = json.loads(provider_path(reference).read_text(encoding='utf-8'))
     required = {'source', 'preview', 'matching', 'label', 'item', 'actions', 'default'}
-    if not isinstance(raw, dict) or required - raw.keys() or raw.keys() - required - {'preview_on_start', 'display', 'match_on', 'computed'}:
+    if not isinstance(raw, dict) or required - raw.keys() or raw.keys() - required - {'preview_on_start', 'display', 'match_on', 'computed', 'accepts'}:
         raise RuntimeError('Picker definition requires source, preview, matching, label, item, actions, and default')
     source = resolve(raw['source'])
+    if 'accepts' in raw:
+        kind = raw['accepts']
+        if (not isinstance(kind, str) or not IDENTIFIER.fullmatch(kind)
+                or (raw['source'] == 'files' and kind != 'file-paths')
+                or raw['source'] == 'buffers'):
+            raise RuntimeError('accepts must name an input type supported by the source')
     if raw['matching'] not in ('path', 'text'):
         raise RuntimeError(f'Invalid picker definition matching: {raw["matching"]!r}')
     for key, default in (('display', source.DISPLAY), ('match_on', source.DISPLAY)):
