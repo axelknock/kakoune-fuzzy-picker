@@ -1,5 +1,7 @@
 """Split a query-driven source's regex from the local fuzzy query."""
 
+import re
+
 
 def split_query(query):
     # Same delimiter and escaping as the static matcher protocol.
@@ -12,7 +14,33 @@ def split_query(query):
     return None, query
 
 
-def source_query(query):
+def loose_regex(fuzzy):
+    """Take a positive term without requiring the other terms to be in order."""
+    terms = []
+    for term in re.split(r'(?<!\\) ', fuzzy):
+        if term.startswith('!'):
+            continue
+        if term.startswith(r'\!'):
+            term = term[1:]
+        if term.startswith(('^', "'")):
+            term = term[1:]
+        elif term.startswith((r'\^', r"\'")):
+            term = term[1:]
+        if term.endswith(r'\$'):
+            term = term[:-2] + '$'
+        elif term.endswith('$'):
+            term = term[:-1]
+        terms.append(term.replace(r'\ ', ' '))
+    term = max(terms, key=len, default='')
+    # Escape only actual regex metacharacters, not punctuation or whitespace
+    # which some regex engines reject when escaped.
+    return '.*'.join('\\' + ch if ch in r'\.^$|?*+()[]{}' else ch for ch in term)
+
+
+def source_query(query, *, fuzzy_prefilter=False):
     pattern, fuzzy = split_query(query)
-    # None is idle; the empty string is an explicit request for a fuzzy corpus.
-    return (pattern if pattern is not None else '' if fuzzy.strip() else None), fuzzy
+    if pattern is not None:
+        return pattern, fuzzy
+    if not fuzzy.strip():
+        return None, fuzzy
+    return (loose_regex(fuzzy) if fuzzy_prefilter else ''), fuzzy

@@ -18,7 +18,7 @@ class CommandSource:
 
     def __init__(self, spec):
         required = {'command', 'fields', 'target'}
-        if required - spec.keys() or spec.keys() - required - {'format', 'debounce_ms'}:
+        if required - spec.keys() or spec.keys() - required - {'format', 'debounce_ms', 'fuzzy_prefilter'}:
             raise RuntimeError('Command source requires command, fields, and target')
         self.argv = spec['command']
         if (not isinstance(self.argv, list) or not self.argv
@@ -32,6 +32,10 @@ class CommandSource:
         if (type(self.debounce_ms) is not int or not 0 <= self.debounce_ms <= 5000
                 or ('debounce_ms' in spec and not self.query_driven)):
             raise RuntimeError('Command source debounce_ms requires {query} and must be an integer from 0 to 5000')
+        self.fuzzy_prefilter = spec.get('fuzzy_prefilter', False)
+        if (type(self.fuzzy_prefilter) is not bool
+                or ('fuzzy_prefilter' in spec and not self.query_driven)):
+            raise RuntimeError('Command source fuzzy_prefilter requires {query} and a boolean')
         fields = spec['fields']
         if (not isinstance(fields, list) or not fields
                 or not all(isinstance(f, str) and FIELD.fullmatch(f) and f not in ('id', 'selection')

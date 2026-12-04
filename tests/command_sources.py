@@ -239,6 +239,24 @@ for name in ('first', 'second'):
             wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'false')
             keys('<esc>')
             wait_for(lambda: not get('%val{bufname}').startswith('*fuzzy-picker-'))
+            provider['source']['fuzzy_prefilter'] = True
+            config.write_text(json.dumps(provider))
+            send(f'fuzzy-picker {quote(config)}')
+            wait_for(lambda: get('%opt{fuzzy_picker_status}').startswith('0 / 0'))
+            query('#scd')
+            wait_for(lambda: get('%opt{fuzzy_picker_results}') == 's.*c.*d:second')
+            query('#fir')
+            wait_for(lambda: get('%opt{fuzzy_picker_results}') == 'f.*i.*r:first')
+            query('explicit#fir')
+            wait_for(lambda: get('%opt{fuzzy_picker_results}') == 'explicit:first')
+            query('explicit#scd')
+            wait_for(lambda: get('%opt{fuzzy_picker_results}') == 'explicit:second')
+            assert launched()[-3:] == ['s.*c.*d', 'f.*i.*r', 'explicit']
+            keys('<esc>')
+            wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'false')
+            keys('<esc>')
+            wait_for(lambda: not get('%val{bufname}').startswith('*fuzzy-picker-'))
+            provider['source'].pop('fuzzy_prefilter')
             provider['source'].pop('debounce_ms')
             provider['source']['format'] = 'json'
             provider['preview_on_start'] = False

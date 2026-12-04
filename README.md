@@ -270,8 +270,12 @@ set its `debounce_ms` (default 200). For example, inside `source`:
   responsible for applying the pattern. No shell expansion is performed.
 - With fuzzy text only, the command receives an empty argument. The producer
   chooses what to return for that case. With both parts empty, nothing runs.
-- Changes to the fuzzy text filter the current records without restarting the
-  command. A newer source request cancels the old one.
+- With `"fuzzy_prefilter": true` and no explicit regex, the command instead
+  receives a loose regex derived from the longest positive fuzzy term.
+  For example, `#dck` sends `d.*c.*k`. Nucleo still ranks the result using the
+  original fuzzy query.
+- Changes only to the fuzzy text don't restart the command unless that
+  changes its generated prefilter. A newer source request cancels the old one.
 - When results arrive, the picker keeps the highlighted ID if it still exists.
   If preview is on, it follows that row with its own debounce.
 

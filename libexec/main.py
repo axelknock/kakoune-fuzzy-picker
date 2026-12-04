@@ -326,7 +326,7 @@ class Picker:
             self.request_query()
 
     def refresh_source(self):
-        key, self.source_fuzzy = source_query(self.query)
+        key, self.source_fuzzy = source_query(self.query, fuzzy_prefilter=self.source.fuzzy_prefilter)
         if key == self.source_key:
             if self.source_pending:
                 self.guarded('set-option buffer fuzzy_picker_status Searching…', epoch=self.epoch)

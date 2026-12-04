@@ -5,6 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'libexec'))
 from main import Picker
+from query import source_query
 
 
 def run():
@@ -32,6 +33,14 @@ def run():
     picker.source_error = None
     picker.snapshots['4']['valid'] = False
     assert not picker.current_results(event)
+    assert source_query('#   ', fuzzy_prefilter=True)[0] is None
+    assert source_query('#dck') == ('', 'dck')
+    assert source_query('#dck', fuzzy_prefilter=True) == ('d.*c.*k', 'dck')
+    assert source_query('dck', fuzzy_prefilter=True) == ('d.*c.*k', 'dck')
+    assert source_query('docker#dck', fuzzy_prefilter=True) == ('docker', 'dck')
+    assert source_query('#a !other ^longer$', fuzzy_prefilter=True)[0] == 'l.*o.*n.*g.*e.*r'
+    assert source_query(r'#c++', fuzzy_prefilter=True)[0] == r'c.*\+.*\+'
+    assert source_query('#!ignored', fuzzy_prefilter=True)[0] == ''
     print('PASS: picker actions require the current valid result snapshot')
 
 
