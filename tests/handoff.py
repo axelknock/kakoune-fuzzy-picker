@@ -45,20 +45,19 @@ for path in paths:
             print(json.dumps(dict(id=f'{path}:{number}', path=str(path),
                                   line=str(number), text=f'{path.name} {line}')))
 """)
-        picker_source = Path(__file__).resolve().parents[1] / 'libexec/providers/files.json'
-        files = json.loads(picker_source.read_text())
-        files['actions']['search'] = {'pick': 'search', 'as': 'file-paths', 'from': '{path}'}
-        files['actions']['incompatible'] = {'pick': 'buffers', 'as': 'file-paths', 'from': '{path}'}
-        (providers / 'files.json').write_text(json.dumps(files))
         search = {
             'source': {'command': [sys.executable, str(script), '{query}', str(log)],
-                       'fields': ['path', 'line', 'text'], 'target': 'path', 'debounce_ms': 0},
-            'accepts': 'file-paths', 'preview': 'none', 'display': '{text}', 'matching': 'text',
+                       'fields': {'path': 'file-path', 'line': 'integer', 'text': 'text'}, 'target': 'path', 'debounce_ms': 0},
+            'accepts': 'file-path', 'preview': 'none', 'display': '{text}', 'matching': 'text',
             'label': 'Search', 'item': 'Match', 'default': 'open',
-            'actions': {'open': {'kakoune': ['edit', '-existing', '--', '{path}', '{line}']},
-                        'files': {'pick': 'files', 'as': 'file-paths', 'from': '{path}'}},
+            'actions': {'open': {'kakoune': ['edit', '-existing', '--', '{path}', '{line}']}},
         }
         (providers / 'search.json').write_text(json.dumps(search))
+        (providers / 'commits.json').write_text(json.dumps(dict(search, accepts='commit-id')))
+        # Ambiguous types must not silently choose one field or go unscoped.
+        source = dict(search['source'])
+        source['fields'] = dict(source['fields'], text='file-path')
+        (providers / 'ambiguous.json').write_text(json.dumps(dict(search, source=source)))
         ready, result = root / 'ready', root / 'result'
         session = 'handoff-' + uuid.uuid4().hex[:10]
         process = subprocess.Popen(
@@ -94,8 +93,11 @@ for path in paths:
             send("execute-keys -with-maps -with-hooks '<esc>'")
             wait_for(lambda: get('%opt{fuzzy_picker_filtering}') == 'false')
 
-        def pick(action):
-            send(f'fuzzy-picker-action {action}')
+        def pick(provider):
+            send(f'fuzzy-picker {quote(provider)}')
+
+        def mapped(key):
+            send(f"execute-keys -with-maps -with-hooks '<space>{key}'")
 
         def search_for(term):
             send(f'fuzzy-picker-query {quote(term)}')
@@ -103,6 +105,8 @@ for path in paths:
         try:
             wait_for(ready.exists)
             origin = get('%val{bufname}')
+            send("map global user f ':fuzzy-picker files<ret>'")
+            send("map global user / ':fuzzy-picker search<ret>'")
             send(f'fuzzy-picker search {quote(project)}')
             search_for('needle#')
             expect_count(6)
@@ -112,7 +116,7 @@ for path in paths:
             # Keep both lines from one file and one line from another.
             send('select 1.2,2.1 3.2,3.2')
             selection = get('%val{selections_desc}')
-            pick('files')
+            mapped('f')
             wait_for(lambda: get('%val{bufname}') != parent)
             expect_count(2)
             assert get('%opt{fuzzy_picker_query}') == '#'
@@ -122,7 +126,7 @@ for path in paths:
             freeze()
             files_buffer = get('%val{bufname}')
             send('select 1.2,1.2 2.2,2.2')
-            pick('search')
+            mapped('/')
             wait_for(lambda: get('%val{bufname}') != files_buffer)
             search_for('needle#')
             expect_count(4)
@@ -132,7 +136,10 @@ for path in paths:
             freeze()
             send('fuzzy-picker-cancel')
             wait_for(lambda: get('%val{bufname}') == files_buffer)
-            pick('incompatible')
+            pick('commits')
+            wait_for(lambda: any('do not provide' in str(notice) for notice in notices))
+            assert get('%val{bufname}') == files_buffer
+            pick('buffers')
             wait_for(lambda: any('does not accept' in str(notice) for notice in notices))
             assert get('%val{bufname}') == files_buffer
             assert get('%opt{fuzzy_picker_rows}') == '2'
@@ -140,6 +147,21 @@ for path in paths:
             wait_for(lambda: get('%val{bufname}') == parent)
             assert get('%val{selections_desc}') == selection
             assert get('%opt{fuzzy_picker_query}') == 'needle#'
+            send('fuzzy-picker-cancel')
+            wait_for(lambda: get('%val{bufname}') == origin)
+            send(f'fuzzy-picker ambiguous {quote(project)}')
+            search_for('needle#')
+            expect_count(6)
+            freeze()
+            ambiguous = get('%val{bufname}')
+            mapped('f')
+            wait_for(lambda: any('multiple' in str(notice) for notice in notices))
+            assert get('%val{bufname}') == ambiguous
+            send('fuzzy-picker-cancel')
+            wait_for(lambda: get('%val{bufname}') == origin)
+            send(f'fuzzy-picker files {quote(project)}')
+            expect_count(3)
+            freeze()
             send('fuzzy-picker-cancel')
             wait_for(lambda: get('%val{bufname}') == origin)
         except Exception:

@@ -38,6 +38,12 @@ class CommandSource:
                 or ('fuzzy_prefilter' in spec and not self.query_driven)):
             raise RuntimeError('Command source fuzzy_prefilter requires {query} and a boolean')
         fields = spec['fields']
+        self.FIELD_TYPES = dict(fields) if isinstance(fields, dict) else {}
+        if not all(isinstance(kind, str) and FIELD.fullmatch(kind)
+                   for kind in self.FIELD_TYPES.values()):
+            raise RuntimeError('Command source field types must be nonempty identifiers')
+        if isinstance(fields, dict):
+            fields = list(fields)
         if (not isinstance(fields, list) or not fields
                 or not all(isinstance(f, str) and FIELD.fullmatch(f) and f not in ('id', 'selection')
                            for f in fields)

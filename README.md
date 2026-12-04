@@ -165,25 +165,22 @@ with `:fuzzy-picker-action NAME`.
 
 ### Pick from selected results
 
-An action can open another picker over the rows your Kakoune selections touch.
-For example, add this action to a search provider with a `path` field:
+From a normal buffer, `:fuzzy-picker files` searches the project.
+From another picker, press Escape, select the rows, and run the same
+command. It searches only the distinct paths from those rows.
+Escape returns you to the previous query and selections.
 
-```json
-"pick-files": { "pick": "files", "as": "file-paths", "from": "{path}" }
-```
+- The destination declares `"accepts": "file-path"`. Files already does.
+- The source declares types on its fields, not which pickers can use them.
+  A command source can use `"fields": {"path": "file-path", "text": "text"}`.
+  The values in each JSON row are still strings.
+- The source must have exactly one field of the accepted type. Missing or
+  ambiguous fields report an error rather than starting an unscoped search.
 
-Freeze the search with Escape, select the rows you want, then run
-`:fuzzy-picker-action pick-files`. The file picker starts with an empty
-query and one row per distinct path. Cancel it to return to the original
-query and selections. There is no default key for handoffs.
-
-The destination must declare a matching type, such as
-`"accepts": "file-paths"`. The bundled file provider accepts that type.
-A command provider can declare any named type and receive the distinct
-values as a UTF-8 JSON array on stdin. Unscoped starts still receive EOF.
-For file paths, the picker makes relative values absolute using the
-source directory. Commands should treat supplied values as data and must
-honor the scope themselves.
+A command provider can accept any named type. It receives the distinct
+values as a UTF-8 JSON array on stdin and must honor that scope.
+Unscoped starts still receive EOF. The picker makes relative `file-path`
+values absolute using the source directory.
 
 ### Rebind selection-mode keys
 

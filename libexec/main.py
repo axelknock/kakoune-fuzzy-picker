@@ -650,32 +650,50 @@ set-option buffer fuzzy_picker_matches %val{{timestamp}} {' '.join(highlights)}
         cleanup = 'try ' + quote(remove) + '; fail -- %val{error}'
         return ['try ' + quote(run) + ' catch ' + quote(cleanup), remove]
 
-    def pick_selection(self, entries, action, event):
-        provider, kind = action['pick'], action['as']
-        field = records.field_ref(action['from'])
+    def pick_selection(self, entries, provider, kind, field, event, directory=''):
+        if kind == 'file-paths':
+            kind = 'file-path'
         values = [entry['fields'][field] for entry in entries]
         project = self.state['project']
         if any(not value for value in values):
             raise RuntimeError(f'Cannot pass an empty {field!r} field to a picker')
-        if kind == 'file-paths':
+        if kind == 'file-path':
             if not project and any(not os.path.isabs(value) for value in values):
                 raise RuntimeError('Relative paths require a source directory')
             values = [os.path.join(project or '/', value) for value in values]
         payload = dict(type=kind, values=list(dict.fromkeys(values)),
                        ancestors=[*self.state['ancestors'], self.state['name']])
-        with tempfile.TemporaryDirectory(dir=self.root) as directory:
-            scope = Path(directory) / 'scope.json'
+        with tempfile.TemporaryDirectory(dir=self.root) as staging:
+            scope = Path(staging) / 'scope.json'
             scope.write_text(json.dumps(payload), encoding='utf-8')
-            command = 'fuzzy-picker-start ' + ' '.join(map(quote, (provider, project or '', scope)))
+            command = 'fuzzy-picker-start ' + ' '.join(map(quote, (provider, directory or project or '', scope)))
             self.guarded(command, revision=event['revision'], line=event['line'],
                          selection_state=event, action_event=event)
         self.invalidate_preview()
+
+    def pick_destination(self, entries, event):
+        provider = event['argument']
+        try:
+            definition = definitions.load(provider)
+        except ValueError as error:
+            raise RuntimeError(f'Invalid picker definition: {error}') from error
+        kind = definition.get('accepts')
+        if not kind:
+            raise RuntimeError(f'Picker {provider!r} does not accept selected results')
+        fields = [field for field, field_type in getattr(self.source, 'FIELD_TYPES', {}).items()
+                  if field_type == kind]
+        if not fields:
+            raise RuntimeError(f'Current results do not provide {kind!r} values for {provider!r}')
+        if len(fields) != 1:
+            raise RuntimeError(f'Current results have multiple {kind!r} fields: {", ".join(fields)}')
+        self.pick_selection(entries, provider, kind, fields[0], event, event.get('directory', ''))
 
     def start_action(self, entries, action, event):
         if self.action_pending is not None:
             return
         if 'pick' in action:
-            self.pick_selection(entries, action, event)
+            self.pick_selection(entries, action['pick'], action['as'],
+                                records.field_ref(action['from']), event)
             return
         needed = actions.computed_arguments(action, self.definition['computed'])
         if not needed:
@@ -806,20 +824,26 @@ set-option buffer fuzzy_picker_matches %val{{timestamp}} {' '.join(highlights)}
                 status = notice + ' · ' + status
             error = 'Source error: ' + previews.text_line(self.source_error)[:350] if self.source_error else None
             self.guarded(f'set-option buffer fuzzy_picker_status {quote(self.failure or error or status)}')
-        elif action in ('accept', 'named-action'):
+        elif action in ('accept', 'named-action', 'pick'):
             name = self.definition['default'] if action == 'accept' else event['argument']
             if self.filtering:
+                if action == 'pick':
+                    raise RuntimeError('Press Escape once before handing off selected rows')
                 return
             selected_action = self.definition['actions'].get(name)
             entries = self.selected(event)
             if self.failure:
                 self.guarded(f'info -title {quote(self.error_title)} -- {quote(self.failure)}')
-            elif selected_action is None:
+            elif action != 'pick' and selected_action is None:
                 self.guarded("echo -- " + quote("Unknown picker action: " + repr(name)))
             elif not self.current_results(event):
                 self.guarded("echo -markup '{Information}Results are not current; press i and wait for the filter'")
             elif entries:
-                self.start_action(entries, selected_action, event)
+                if action == 'pick':
+                    if self.action_pending is None:
+                        self.pick_destination(entries, event)
+                else:
+                    self.start_action(entries, selected_action, event)
             else:
                 self.guarded("echo -markup '{Information}No result selected; press i to filter'")
         elif action == 'cancel':

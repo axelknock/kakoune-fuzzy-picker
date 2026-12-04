@@ -173,9 +173,11 @@ def load(reference):
     if 'accepts' in raw:
         kind = raw['accepts']
         if (not isinstance(kind, str) or not IDENTIFIER.fullmatch(kind)
-                or (raw['source'] == 'files' and kind != 'file-paths')
+                or (raw['source'] == 'files' and kind not in ('file-path', 'file-paths'))
                 or raw['source'] == 'buffers'):
             raise RuntimeError('accepts must name an input type supported by the source')
+        if kind == 'file-paths':  # Older XDG definitions used the plural spelling.
+            raw['accepts'] = 'file-path'
     if raw['matching'] not in ('path', 'text'):
         raise RuntimeError(f'Invalid picker definition matching: {raw["matching"]!r}')
     for key, default in (('display', source.DISPLAY), ('match_on', source.DISPLAY)):

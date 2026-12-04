@@ -27,13 +27,24 @@ set-face global FuzzyPickerMatch +b@Information
 set-face global FuzzyPickerActiveRow +r@Default
 
 define-command -params 0..1 -docstring 'Pick files from a directory (default: Git root or current directory)' fuzzy-picker-files %{
-  fuzzy-picker-start files %arg{@}
+  fuzzy-picker files %arg{@}
 }
 define-command -docstring 'Pick an already open Kakoune buffer' fuzzy-picker-buffers %{
   fuzzy-picker-start buffers
 }
 define-command -params 1..2 -docstring 'Start a named picker or a trusted absolute JSON definition' fuzzy-picker %{
-  fuzzy-picker-start %arg{@}
+  evaluate-commands %sh{
+    if [ -n "$kak_opt_fuzzy_picker_socket" ]; then
+      printf 'fuzzy-picker-event pick'
+    else
+      printf 'fuzzy-picker-start'
+    fi
+    for arg do
+      # Preserve quotes and trailing newlines in arguments.
+      escaped=$(printf '%s.' "$arg" | sed "s/'/''/g")
+      printf " '%s'" "${escaped%.}"
+    done
+  }
 }
 define-command -hidden -params 1..3 fuzzy-picker-start %{
   evaluate-commands %sh{
@@ -41,9 +52,9 @@ define-command -hidden -params 1..3 fuzzy-picker-start %{
       printf '%s\n' "fail 'Unable to start the picker. Check the installation and Python interpreter.'"
   }
 }
-define-command -hidden -params 1..2 fuzzy-picker-event %{
+define-command -hidden -params 1..3 fuzzy-picker-event %{
   evaluate-commands %sh{
-    "$kak_opt_fuzzy_picker_libexec/picker" event "$kak_opt_fuzzy_picker_socket" "$kak_client" "$1" "$kak_opt_fuzzy_picker_epoch" "$kak_opt_fuzzy_picker_query" "$kak_opt_fuzzy_picker_revision" "$kak_selections_desc" "$kak_cursor_line" "$kak_window_range" "$kak_window_height" "$kak_window_width" "$kak_opt_fuzzy_picker_preview_width" "$kak_opt_fuzzy_picker_preview_height" "$kak_opt_fuzzy_picker_preview_side" "$kak_selection_desc" "$kak_opt_fuzzy_picker_gap_after" "$kak_opt_fuzzy_picker_gap_size" "$2"
+    "$kak_opt_fuzzy_picker_libexec/picker" event "$kak_opt_fuzzy_picker_socket" "$kak_client" "$1" "$kak_opt_fuzzy_picker_epoch" "$kak_opt_fuzzy_picker_query" "$kak_opt_fuzzy_picker_revision" "$kak_selections_desc" "$kak_cursor_line" "$kak_window_range" "$kak_window_height" "$kak_window_width" "$kak_opt_fuzzy_picker_preview_width" "$kak_opt_fuzzy_picker_preview_height" "$kak_opt_fuzzy_picker_preview_side" "$kak_selection_desc" "$kak_opt_fuzzy_picker_gap_after" "$kak_opt_fuzzy_picker_gap_size" "$2" "$3"
   }
 }
 define-command -hidden -params 1 fuzzy-picker-query %{
