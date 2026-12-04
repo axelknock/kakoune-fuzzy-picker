@@ -405,11 +405,11 @@ class Picker:
             for start, end in displayed_ranges(row, match['ranges']):
                 matches.append((number, start, end))
         total = response['total']
-        limit_notice = (f'Only {len(rows)} of {total} shown; refine with a regex before #'
+        limit_notice = (f'Showing {len(rows)}/{total} results (use prefix# to refine)'
                         if len(rows) < total else '')
         status = response.get('message') or (
-            f'{len(rows)} / {total} matches · ' + (limit_notice + ' · ' if limit_notice else '')
-            + f'Ctrl+n/p: move · Enter: {self.definition["default"]} · Esc: select'
+            (limit_notice or f'{len(rows)} / {total} matches')
+            + f' · Ctrl+n/p: move · Enter: {self.definition["default"]} · Esc: select'
         )
         preserve = self.preserve_highlight(rows) if self.query_driven else ''
         self.snapshots[revision] = dict(rows=rows, query=self.query, status=status, limit_notice=limit_notice,
