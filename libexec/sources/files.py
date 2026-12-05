@@ -7,6 +7,7 @@ import subprocess
 
 FIELDS = frozenset(('path', 'parent', 'name', 'relative_path'))
 FIELD_TYPES = {'path': 'file-path'}
+ACCEPTS = frozenset(('file-path',))
 TARGET = 'path'
 DISPLAY = 'relative_path'
 PREVIEW = 'file'

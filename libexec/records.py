@@ -1,6 +1,7 @@
 """Project source records into picker rows and exact Kakoune arguments."""
 
 import json
+import os
 import re
 
 FIELD_REF = re.compile(r'\{([A-Za-z][A-Za-z0-9_-]*)\}\Z')
@@ -51,3 +52,20 @@ def row(record, source, definition):
 def action_args(arguments, fields):
     return [fields[field] if (field := field_ref(argument)) else argument
             for argument in arguments]
+
+
+def handoff_values(entries, kind, field, project):
+    # Validate all selected records before launching a destination. Empty
+    # fields are fine on a row (e.g. a scratch buffer), not in a handoff.
+    values = []
+    for entry in entries:
+        value = entry['fields'].get(field)
+        if value is None or value == '':
+            label = entry.get('text', entry['id'])
+            raise RuntimeError(f'Cannot pass an empty {field!r} field from {label!r} to a picker')
+        if kind == 'file-path':
+            if not project and not os.path.isabs(value):
+                raise RuntimeError('Relative paths require a source directory')
+            value = os.path.realpath(os.path.join(project or '/', value))
+        values.append(value)
+    return list(dict.fromkeys(values))

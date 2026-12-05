@@ -135,17 +135,18 @@ def right_preview(row, candidate, left_width, markup):
 def start(args):
     reference, directory, session, client, origin, selections, main, limit, preview, *handoff = args
     definition = definitions.load(reference)
-    scope, ancestors = None, []
+    scope, ancestors, scope_project = None, [], None
     if handoff and handoff[0]:
         payload = json.loads(Path(handoff[0]).read_text())
         kind = payload['type']
         if definition.get('accepts') != kind:
             raise RuntimeError(f'Picker {reference!r} does not accept {kind!r}')
         scope, ancestors = payload['values'], payload['ancestors']
+        scope_project = payload.get('project')
     resolver = resolve(definition['source']).RESOLVE
     if directory and resolver is None:
         raise RuntimeError('This picker source does not use a directory')
-    project = str(resolver(directory)) if resolver else None
+    project = str(resolver(directory or scope_project)) if resolver else None
     start_policy = definition['preview_on_start']
     preview = definition['preview'] is not None and (preview == 'true' if start_policy == 'inherit' else start_policy)
     if not os.access(NUCLEO, os.X_OK):
@@ -159,7 +160,7 @@ def start(args):
     name = '*fuzzy-picker-' + root.name + '*'
     state = dict(session=session, client=client, origin=origin, selections=selections,
                  main=main, definition=definition, project=project, limit=limit, name=name,
-                 preview=preview, scope=scope, ancestors=ancestors)
+                 preview=preview, scope=scope, ancestors=ancestors, scope_project=scope_project)
     (root / 'state').write_text(json.dumps(state))
     with (root / 'log').open('w') as log:
         # No threads exist yet: reuse this interpreter for the detached worker.
@@ -653,20 +654,14 @@ set-option buffer fuzzy_picker_matches %val{{timestamp}} {' '.join(highlights)}
     def pick_selection(self, entries, provider, kind, field, event, directory=''):
         if kind == 'file-paths':
             kind = 'file-path'
-        values = [entry['fields'][field] for entry in entries]
         project = self.state['project']
-        if any(not value for value in values):
-            raise RuntimeError(f'Cannot pass an empty {field!r} field to a picker')
-        if kind == 'file-path':
-            if not project and any(not os.path.isabs(value) for value in values):
-                raise RuntimeError('Relative paths require a source directory')
-            values = [os.path.join(project or '/', value) for value in values]
-        payload = dict(type=kind, values=list(dict.fromkeys(values)),
+        values = records.handoff_values(entries, kind, field, project)
+        payload = dict(type=kind, values=values, project=project or self.state['scope_project'],
                        ancestors=[*self.state['ancestors'], self.state['name']])
         with tempfile.TemporaryDirectory(dir=self.root) as staging:
             scope = Path(staging) / 'scope.json'
             scope.write_text(json.dumps(payload), encoding='utf-8')
-            command = 'fuzzy-picker-start ' + ' '.join(map(quote, (provider, directory or project or '', scope)))
+            command = 'fuzzy-picker-start ' + ' '.join(map(quote, (provider, directory, scope)))
             self.guarded(command, revision=event['revision'], line=event['line'],
                          selection_state=event, action_event=event)
         self.invalidate_preview()

@@ -36,7 +36,7 @@ In your Home Manager module:
 
 ### Manually
 
-- Linux; Kakoune (tested with 2026.05.21).
+- Linux; Kakoune 2026.04.12 or newer (tested with 2026.05.21).
 - ripgrep, GNU Make, Python 3.9+ with `wcwidth`, and Rust 1.85+ with Cargo.
 - Git (optional) to find project roots.
 
@@ -151,7 +151,7 @@ provider.
 | `actions`, `default` | Named commands and the action Accept runs |
 
 - File fields: `path`, `parent`, `name`, `relative_path`.
-- Buffer fields: `name`, `filetype`.
+- Buffer fields: `name`, `filetype`, `path` (empty for scratch buffers).
 - When the display and search text differ, the picker omits inline match highlights.
 
 ### Actions
@@ -170,17 +170,23 @@ From another picker, press Escape, select the rows, and run the same
 command. It searches only the distinct paths from those rows.
 Escape returns you to the previous query and selections.
 
-- The destination declares `"accepts": "file-path"`. Files already does.
+- The destination declares `"accepts": "file-path"`. Files and Buffers both do.
 - The source declares types on its fields, not which pickers can use them.
   A command source can use `"fields": {"path": "file-path", "text": "text"}`.
   The values in each JSON row are still strings.
 - The source must have exactly one field of the accepted type. Missing or
   ambiguous fields report an error rather than starting an unscoped search.
+- Every selected row must have a nonempty value for that field. For
+  example, a scratch buffer cannot be handed to Files.
+
+Buffers → Files uses each selected buffer’s backing path, not its name.
+Files → Buffers shows already-open buffers for those paths, without opening
+new ones.
 
 A command provider can accept any named type. It receives the distinct
 values as a UTF-8 JSON array on stdin and must honor that scope.
-Unscoped starts still receive EOF. The picker makes relative `file-path`
-values absolute using the source directory.
+Unscoped starts still receive EOF. The picker resolves `file-path` values
+against the source directory before removing duplicates.
 
 ### Rebind selection-mode keys
 

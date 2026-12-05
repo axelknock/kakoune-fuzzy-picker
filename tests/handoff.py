@@ -104,6 +104,11 @@ for path in paths:
 
         try:
             wait_for(ready.exists)
+            # One file-backed buffer; the scratch buffer deliberately has the
+            # absolute name of a different file on disk.
+            send(f'edit -- {quote(unusual)}')
+            open_name = get('%val{bufname}')
+            send(f'edit -scratch {quote(excluded)}')
             origin = get('%val{bufname}')
             send("map global user f ':fuzzy-picker files<ret>'")
             send("map global user / ':fuzzy-picker search<ret>'")
@@ -139,9 +144,22 @@ for path in paths:
             pick('commits')
             wait_for(lambda: any('do not provide' in str(notice) for notice in notices))
             assert get('%val{bufname}') == files_buffer
+            send('select 1.2,1.2 2.2,2.2')
             pick('buffers')
-            wait_for(lambda: any('does not accept' in str(notice) for notice in notices))
-            assert get('%val{bufname}') == files_buffer
+            wait_for(lambda: get('%val{bufname}') != files_buffer)
+            expect_count(1)
+            assert get('%opt{fuzzy_picker_results}') == open_name
+            freeze()
+            buffers_buffer = get('%val{bufname}')
+            mapped('f')
+            wait_for(lambda: get('%val{bufname}') != buffers_buffer)
+            expect_count(1)
+            assert get('%opt{fuzzy_picker_results}') == str(unusual)
+            freeze()
+            send('fuzzy-picker-cancel')
+            wait_for(lambda: get('%val{bufname}') == buffers_buffer)
+            send('fuzzy-picker-cancel')
+            wait_for(lambda: get('%val{bufname}') == files_buffer)
             assert get('%opt{fuzzy_picker_rows}') == '2'
             send('fuzzy-picker-cancel')
             wait_for(lambda: get('%val{bufname}') == parent)
@@ -157,6 +175,20 @@ for path in paths:
             mapped('f')
             wait_for(lambda: any('multiple' in str(notice) for notice in notices))
             assert get('%val{bufname}') == ambiguous
+            send('fuzzy-picker-cancel')
+            wait_for(lambda: get('%val{bufname}') == origin)
+            pick('buffers')
+            search_for('quoted|not-selected#')
+            expect_count(2)
+            freeze()
+            buffers_buffer = get('%val{bufname}')
+            send('select 1.1,1.1 2.1,2.1')
+            selection = get('%val{selections_desc}')
+            mapped('f')
+            wait_for(lambda: any("empty 'path'" in str(notice) and excluded.name in str(notice)
+                                 for notice in notices))
+            assert get('%val{bufname}') == buffers_buffer
+            assert get('%val{selections_desc}') == selection
             send('fuzzy-picker-cancel')
             wait_for(lambda: get('%val{bufname}') == origin)
             send(f'fuzzy-picker files {quote(project)}')

@@ -6,7 +6,9 @@ import tempfile
 
 from transport import call, quote
 
-FIELDS = frozenset(('name', 'filetype'))
+FIELDS = frozenset(('name', 'filetype', 'path'))
+FIELD_TYPES = {'path': 'file-path'}
+ACCEPTS = frozenset(('file-path',))
 TARGET = 'name'
 DISPLAY = 'name'
 PREVIEW = 'buffer'
@@ -21,7 +23,7 @@ def collect(state, root):
         records.touch()
         # Kakoune's shell variables preserve exact names; unlike a printed
         # buffer list, NUL-delimited records also preserve embedded newlines.
-        shell = (r'printf "%s\0%s\0" "$kak_bufname" "$kak_opt_filetype" >> '
+        shell = (r'printf "%s\0%s\0%s\0" "$kak_bufname" "$kak_opt_filetype" "$kak_buffile" >> '
                  + shlex.quote(str(records)))
         record = f'evaluate-commands %sh{{{shell}}}'
         call(state, f'evaluate-commands -no-hooks -draft -buffer * {quote(record)}; '
@@ -32,9 +34,11 @@ def collect(state, root):
         except UnicodeDecodeError as error:
             raise RuntimeError('A buffer name is not valid UTF-8') from error
     entries = {}
-    for name, filetype in zip(fields[::2], fields[1::2]):
-        if name and filetype != 'fuzzy-picker':
-            entries[name] = dict(id=name, name=name, filetype=filetype)
+    scope = state.get('scope')
+    paths = set(scope) if scope is not None else None
+    for name, filetype, path in zip(fields[::3], fields[1::3], fields[2::3], strict=True):
+        if name and filetype != 'fuzzy-picker' and (paths is None or path in paths):
+            entries[name] = dict(id=name, name=name, filetype=filetype, path=path)
     return sorted(entries.values(), key=lambda entry: entry['name'] != state['origin'])
 
 

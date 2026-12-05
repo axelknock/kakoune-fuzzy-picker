@@ -1,5 +1,6 @@
 {
   "source": "buffers",
+  "accepts": "file-path",
   "display": "{name}",
   "match_on": "{name}",
   "preview": {
