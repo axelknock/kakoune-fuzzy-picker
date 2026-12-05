@@ -1,6 +1,6 @@
 # Kakoune Fuzzy Picker
 
-![Terminal screencast: filter by fuzzy text and regex, change the preview layout, open two files, and switch buffers](docs/demo.gif)
+![Terminal screencast: filter files with fuzzy text and regex, move the preview, and pass selected files to the buffer picker](docs/demo.gif)
 
 Use [fuzzy matching][nucleo] to pick and act on files, buffers, and custom sources.
 
